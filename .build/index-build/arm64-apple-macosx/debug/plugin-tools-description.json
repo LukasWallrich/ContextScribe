@@ -1,0 +1,904 @@
+{
+  "builtTestProducts" : [
+    {
+      "binaryPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.xctest/Contents/MacOS/ContextScribePackageTests",
+      "packagePath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe",
+      "productName" : "ContextScribePackageTests"
+    }
+  ],
+  "copyCommands" : {
+    "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe_ContextScribe.bundle/AppIcon.icns" : {
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Resources/AppIcon.icns"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe_ContextScribe.bundle/AppIcon.icns"
+        }
+      ]
+    }
+  },
+  "explicitTargetDependencyImportCheckingMode" : {
+    "none" : {
+
+    }
+  },
+  "generatedSourceTargetSet" : [
+
+  ],
+  "pluginDescriptions" : [
+
+  ],
+  "swiftCommands" : {
+    "C.ContextScribe-arm64-apple-macosx15.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/sources",
+      "importPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/App/ContextScribeApp.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/AppConfig.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/LaunchAtLoginService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AccessibilityHelper.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "virtual",
+          "name" : "<ContextScribe-arm64-apple-macosx15.0-debug.module-resources>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/sources"
+        }
+      ],
+      "isLibrary" : false,
+      "moduleName" : "ContextScribe",
+      "moduleOutputPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribe.swiftmodule",
+      "objects" : [
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextScribeApp.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AppConfig.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextData.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DebugLog.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DictationProfile.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextManagerService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DictationCoordinator.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/InjectionService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/KeychainService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/LaunchAtLoginService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/TranscriptionService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AccessibilityHelper.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioLevelMonitor.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/FloatingHUDView.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/SettingsView.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/resource_bundle_accessor.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE",
+        "-module-cache-path",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-swift-version",
+        "5",
+        "-Xfrontend",
+        "-experimental-lazy-typecheck",
+        "-Xfrontend",
+        "-experimental-skip-all-function-bodies",
+        "-Xfrontend",
+        "-experimental-allow-module-with-compiler-errors",
+        "-Xfrontend",
+        "-empty-abi-descriptor",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "contextscribe"
+      ],
+      "outputFileMapPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribe.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : true,
+      "sources" : [
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/App/ContextScribeApp.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/AppConfig.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/LaunchAtLoginService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AccessibilityHelper.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift"
+      ],
+      "tempsPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.ContextScribePackageTests-arm64-apple-macosx15.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build/sources",
+      "importPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.derived/runner.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribeTests.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "ContextScribePackageTests",
+      "moduleOutputPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribePackageTests.swiftmodule",
+      "objects" : [
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build/runner.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx13.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-emit-objc-header",
+        "-emit-objc-header-path",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build/include/ContextScribePackageTests-Swift.h",
+        "-Xfrontend",
+        "-experimental-lazy-typecheck",
+        "-Xfrontend",
+        "-experimental-skip-all-function-bodies",
+        "-Xfrontend",
+        "-experimental-allow-module-with-compiler-errors",
+        "-Xfrontend",
+        "-empty-abi-descriptor",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "contextscribe"
+      ],
+      "outputFileMapPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribePackageTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : true,
+      "sources" : [
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.derived/runner.swift"
+      ],
+      "tempsPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build",
+      "wholeModuleOptimization" : false
+    },
+    "C.ContextScribeTests-arm64-apple-macosx15.0-debug.module" : {
+      "executable" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "fileList" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/sources",
+      "importPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules",
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/InjectionServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/KeychainServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribe.swiftmodule"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/sources"
+        }
+      ],
+      "isLibrary" : true,
+      "moduleName" : "ContextScribeTests",
+      "moduleOutputPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribeTests.swiftmodule",
+      "objects" : [
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/AppConfigTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioLevelMonitorTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/ContextDataTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/ContextManagerServiceTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/DictationProfileTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/InjectionServiceTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/KeychainServiceTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/TranscriptionServiceTests.swift.o"
+      ],
+      "otherArguments" : [
+        "-target",
+        "arm64-apple-macosx14.0",
+        "-incremental",
+        "-enable-batch-mode",
+        "-serialize-diagnostics",
+        "-index-store-path",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/index/store",
+        "-Onone",
+        "-enable-testing",
+        "-Xfrontend",
+        "-enable-cross-import-overlays",
+        "-j8",
+        "-DSWIFT_PACKAGE",
+        "-DDEBUG",
+        "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+        "-module-cache-path",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ModuleCache",
+        "-parseable-output",
+        "-parse-as-library",
+        "-swift-version",
+        "5",
+        "-Xfrontend",
+        "-experimental-lazy-typecheck",
+        "-Xfrontend",
+        "-experimental-skip-all-function-bodies",
+        "-Xfrontend",
+        "-experimental-allow-module-with-compiler-errors",
+        "-Xfrontend",
+        "-empty-abi-descriptor",
+        "-plugin-path",
+        "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+        "-sdk",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-F",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-I",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-L",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+        "-g",
+        "-Xcc",
+        "-isysroot",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+        "-Xcc",
+        "-F",
+        "-Xcc",
+        "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+        "-Xcc",
+        "-fPIC",
+        "-Xcc",
+        "-g",
+        "-package-name",
+        "contextscribe"
+      ],
+      "outputFileMapPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/output-file-map.json",
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribeTests.swiftmodule"
+        }
+      ],
+      "prepareForIndexing" : true,
+      "sources" : [
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/InjectionServiceTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/KeychainServiceTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift"
+      ],
+      "tempsPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build",
+      "wholeModuleOptimization" : false
+    }
+  },
+  "swiftFrontendCommands" : {
+
+  },
+  "swiftTargetScanArgs" : {
+    "ContextScribe" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "ContextScribe",
+      "-package-name",
+      "contextscribe",
+      "-c",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/App/ContextScribeApp.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/AppConfig.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/LaunchAtLoginService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AccessibilityHelper.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift",
+      "-I",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_AVAILABLE",
+      "-module-cache-path",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-swift-version",
+      "5",
+      "-Xfrontend",
+      "-experimental-lazy-typecheck",
+      "-Xfrontend",
+      "-experimental-skip-all-function-bodies",
+      "-Xfrontend",
+      "-experimental-allow-module-with-compiler-errors",
+      "-Xfrontend",
+      "-empty-abi-descriptor",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "contextscribe",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "ContextScribePackageTests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "ContextScribePackageTests",
+      "-package-name",
+      "contextscribe",
+      "-c",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.derived/runner.swift",
+      "-I",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx13.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-emit-objc-header",
+      "-emit-objc-header-path",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build/include/ContextScribePackageTests-Swift.h",
+      "-Xfrontend",
+      "-experimental-lazy-typecheck",
+      "-Xfrontend",
+      "-experimental-skip-all-function-bodies",
+      "-Xfrontend",
+      "-experimental-allow-module-with-compiler-errors",
+      "-Xfrontend",
+      "-empty-abi-descriptor",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "contextscribe",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ],
+    "ContextScribeTests" : [
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc",
+      "-module-name",
+      "ContextScribeTests",
+      "-package-name",
+      "contextscribe",
+      "-c",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/InjectionServiceTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/KeychainServiceTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift",
+      "-I",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules",
+      "-target",
+      "arm64-apple-macosx14.0",
+      "-incremental",
+      "-enable-batch-mode",
+      "-serialize-diagnostics",
+      "-index-store-path",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/index/store",
+      "-Onone",
+      "-enable-testing",
+      "-Xfrontend",
+      "-enable-cross-import-overlays",
+      "-j8",
+      "-DSWIFT_PACKAGE",
+      "-DDEBUG",
+      "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE",
+      "-module-cache-path",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ModuleCache",
+      "-parseable-output",
+      "-parse-as-library",
+      "-swift-version",
+      "5",
+      "-Xfrontend",
+      "-experimental-lazy-typecheck",
+      "-Xfrontend",
+      "-experimental-skip-all-function-bodies",
+      "-Xfrontend",
+      "-experimental-allow-module-with-compiler-errors",
+      "-Xfrontend",
+      "-empty-abi-descriptor",
+      "-plugin-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins/testing",
+      "-sdk",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-F",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-I",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-L",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/usr/lib",
+      "-g",
+      "-Xcc",
+      "-isysroot",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX26.1.sdk",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/Frameworks",
+      "-Xcc",
+      "-F",
+      "-Xcc",
+      "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks",
+      "-Xcc",
+      "-fPIC",
+      "-Xcc",
+      "-g",
+      "-package-name",
+      "contextscribe",
+      "-driver-use-frontend-path",
+      "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+    ]
+  },
+  "targetDependencyMap" : {
+    "ContextScribe" : [
+
+    ],
+    "ContextScribePackageTests" : [
+      "ContextScribeTests",
+      "ContextScribe"
+    ],
+    "ContextScribeTests" : [
+      "ContextScribe"
+    ]
+  },
+  "testDiscoveryCommands" : {
+
+  },
+  "testEntryPointCommands" : {
+
+  },
+  "traitConfiguration" : {
+    "default" : {
+
+    }
+  },
+  "writeCommands" : {
+    "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/App/ContextScribeApp.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/AppConfig.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/LaunchAtLoginService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AccessibilityHelper.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/sources"
+    },
+    "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.derived/runner.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribePackageTests.build/sources"
+    },
+    "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/sources" : {
+      "alwaysOutOfDate" : false,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<sources-file-list>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/InjectionServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/KeychainServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift"
+        }
+      ],
+      "outputFilePath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/sources"
+    },
+    "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt" : {
+      "alwaysOutOfDate" : true,
+      "inputs" : [
+        {
+          "kind" : "virtual",
+          "name" : "<swift-get-version>"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc"
+        }
+      ],
+      "outputFilePath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/swift-version--58304C5D6DBC2206.txt"
+    }
+  }
+}

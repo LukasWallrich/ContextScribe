@@ -1,0 +1,17 @@
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/App/ContextScribeApp.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/AppConfig.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/LaunchAtLoginService.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AccessibilityHelper.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift

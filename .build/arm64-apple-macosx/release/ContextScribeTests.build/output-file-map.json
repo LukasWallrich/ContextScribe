@@ -1,0 +1,55 @@
+{
+  "": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextScribeTests.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextScribeTests.o",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/master.swiftdeps"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/AppConfigTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/AppConfigTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/AppConfigTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/AppConfigTests.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/AudioLevelMonitorTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/AudioLevelMonitorTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/AudioLevelMonitorTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/AudioLevelMonitorTests.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextDataTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextDataTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextDataTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextDataTests.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextManagerServiceTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextManagerServiceTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextManagerServiceTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/ContextManagerServiceTests.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/DictationProfileTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/DictationProfileTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/DictationProfileTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/DictationProfileTests.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/InjectionServiceTests.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/InjectionServiceTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/InjectionServiceTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/InjectionServiceTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/InjectionServiceTests.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/KeychainServiceTests.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/KeychainServiceTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/KeychainServiceTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/KeychainServiceTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/KeychainServiceTests.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/TranscriptionServiceTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/TranscriptionServiceTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/TranscriptionServiceTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribeTests.build/TranscriptionServiceTests.dia"
+  }
+}

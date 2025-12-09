@@ -1,0 +1,13 @@
+{
+  "": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribePackageTests.build/ContextScribePackageTests.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribePackageTests.build/ContextScribePackageTests.o",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribePackageTests.build/master.swiftdeps"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribePackageTests.derived/runner.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribePackageTests.build/runner.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribePackageTests.build/runner~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribePackageTests.build/runner.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribePackageTests.build/runner.dia"
+  }
+}

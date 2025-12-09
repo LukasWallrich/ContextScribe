@@ -1,0 +1,24 @@
+{
+    "configurations": [
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ContextScribe}",
+            "name": "Debug ContextScribe",
+            "target": "ContextScribe",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug ContextScribe"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:ContextScribe}",
+            "name": "Release ContextScribe",
+            "target": "ContextScribe",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release ContextScribe"
+        }
+    ]
+}

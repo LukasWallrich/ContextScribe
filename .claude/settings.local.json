@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find:*)",
+      "Bash(cat:*)",
+      "WebSearch",
+      "Bash(git -C /Users/lukaswallrich/Documents/Coding/ContextScribe log --oneline -10)",
+      "Bash(swift test:*)",
+      "Bash(xcode-select:*)",
+      "Bash(mdfind:*)",
+      "Bash(swift build:*)",
+      "Bash(swift --version:*)",
+      "Bash(wc:*)",
+      "Bash(/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/debug/ContextScribe:*)",
+      "Bash(otool -L:*)",
+      "Bash(grep:*)",
+      "Bash(sw_vers:*)",
+      "Bash(chmod:*)",
+      "Bash(./build.sh:*)",
+      "Bash(ls:*)"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
