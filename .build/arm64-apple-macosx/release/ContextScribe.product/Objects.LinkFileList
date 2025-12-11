@@ -11,6 +11,8 @@
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ContextData.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ContextManagerService.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ContextScribeApp.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CursorPositionService.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CustomVocabulary.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/DebugLog.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/DictationCoordinator.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/DictationProfile.swift.o
@@ -25,5 +27,7 @@
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/PermissionService.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/RecentRecordingsManager.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SettingsView.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SnippetManager.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/TranscriptionService.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/VocabularySnippetsView.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/resource_bundle_accessor.swift.o

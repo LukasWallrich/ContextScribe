@@ -112,7 +112,21 @@ public final class TranscriptionService {
         request.httpBody = httpBody
 
         // Send request
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let data: Data
+        let response: URLResponse
+
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            logHandler?(DebugLog(
+                event: "Transcription Request Failed",
+                details: [
+                    "error": error.localizedDescription,
+                    "underlying_error": String(describing: error)
+                ]
+            ))
+            throw TranscriptionError.networkError(error)
+        }
 
         // Check response
         guard let httpResponse = response as? HTTPURLResponse else {
@@ -126,14 +140,28 @@ public final class TranscriptionService {
                 event: "Transcription Failed",
                 details: [
                     "error": errorMessage ?? "HTTP \(httpResponse.statusCode)",
-                    "status_code": "\(httpResponse.statusCode)"
+                    "status_code": "\(httpResponse.statusCode)",
+                    "response_body": responseSnippet(from: data)
                 ]
             ))
             throw TranscriptionError.apiError(errorMessage ?? "HTTP \(httpResponse.statusCode)")
         }
 
         // Parse response
-        let result = try JSONDecoder().decode(TranscriptionResponse.self, from: data)
+        let result: TranscriptionResponse
+
+        do {
+            result = try JSONDecoder().decode(TranscriptionResponse.self, from: data)
+        } catch {
+            logHandler?(DebugLog(
+                event: "Transcription Failed",
+                details: [
+                    "error": "Invalid response format: \(error.localizedDescription)",
+                    "response_body": responseSnippet(from: data)
+                ]
+            ))
+            throw TranscriptionError.invalidResponse
+        }
         let duration = Date().timeIntervalSince(startTime)
 
         logHandler?(DebugLog(
@@ -155,6 +183,8 @@ public final class TranscriptionService {
     ///   - model: The model to use for refinement
     ///   - language: Language code for context (optional)
     ///   - customFormattingRules: Custom formatting rules from ModeConfiguration (optional)
+    ///   - customVocabulary: Custom vocabulary for disambiguation (optional)
+    ///   - snippetExpansionRules: Snippet expansion rules (optional)
     /// - Returns: Refined text
     /// - Throws: TranscriptionError if refinement fails
     public func refine(
@@ -162,7 +192,9 @@ public final class TranscriptionService {
         context: ContextData,
         model: String = AppConfig.API.refinementModel,
         language: String = "en",
-        customFormattingRules: String? = nil
+        customFormattingRules: String? = nil,
+        customVocabulary: String? = nil,
+        snippetExpansionRules: String? = nil
     ) async throws -> String {
         let startTime = Date()
 
@@ -172,7 +204,9 @@ public final class TranscriptionService {
             profileName: context.profile.displayName,
             contextJSON: contextJSON,
             language: language,
-            customFormattingRules: customFormattingRules
+            customFormattingRules: customFormattingRules,
+            customVocabulary: customVocabulary,
+            snippetExpansionRules: snippetExpansionRules
         )
 
         logHandler?(DebugLog(
@@ -242,6 +276,7 @@ public final class TranscriptionService {
                     details: [
                         "error": errorMessage ?? "HTTP \(httpResponse.statusCode)",
                         "status_code": "\(httpResponse.statusCode)",
+                        "response_body": responseSnippet(from: data),
                         "fallback": "Returning raw text"
                     ]
                 ))
@@ -249,7 +284,20 @@ public final class TranscriptionService {
             }
 
             // Parse response
-            let result = try JSONDecoder().decode(ChatCompletionResponse.self, from: data)
+            let result: ChatCompletionResponse
+
+            do {
+                result = try JSONDecoder().decode(ChatCompletionResponse.self, from: data)
+            } catch {
+                logHandler?(DebugLog(
+                    event: "Refinement Failed",
+                    details: [
+                        "error": "Invalid response format: \(error.localizedDescription)",
+                        "response_body": responseSnippet(from: data)
+                    ]
+                ))
+                throw TranscriptionError.invalidResponse
+            }
             guard let refinedText = result.choices.first?.message.content else {
                 logHandler?(DebugLog(event: "Refinement Failed", details: ["error": "Invalid response format"]))
                 throw TranscriptionError.invalidResponse
@@ -277,6 +325,16 @@ public final class TranscriptionService {
                 ))
                 return rawText
             }
+            if case TranscriptionError.invalidResponse = error {
+                throw error
+            }
+            logHandler?(DebugLog(
+                event: "Refinement Failed",
+                details: [
+                    "error": error.localizedDescription,
+                    "underlying_error": String(describing: error)
+                ]
+            ))
             throw error
         }
     }
@@ -288,6 +346,8 @@ public final class TranscriptionService {
     ///   - context: Context data for refinement
     ///   - model: The model to use for refinement
     ///   - customFormattingRules: Custom formatting rules from ModeConfiguration (optional)
+    ///   - customVocabulary: Custom vocabulary for disambiguation (optional)
+    ///   - snippetExpansionRules: Snippet expansion rules (optional)
     /// - Returns: Refined text
     /// - Throws: TranscriptionError if process fails
     public func transcribeAndRefine(
@@ -295,7 +355,9 @@ public final class TranscriptionService {
         language: String = "en",
         context: ContextData,
         model: String = AppConfig.API.refinementModel,
-        customFormattingRules: String? = nil
+        customFormattingRules: String? = nil,
+        customVocabulary: String? = nil,
+        snippetExpansionRules: String? = nil
     ) async throws -> String {
         // Extract 2-letter language code for transcription model (en-GB -> en)
         let transcriptionLanguage = String(language.prefix(2)).lowercased()
@@ -310,13 +372,19 @@ public final class TranscriptionService {
                 context: context,
                 model: model,
                 language: language,
-                customFormattingRules: customFormattingRules
+                customFormattingRules: customFormattingRules,
+                customVocabulary: customVocabulary,
+                snippetExpansionRules: snippetExpansionRules
             )
         } catch {
             // If refinement fails, return raw transcription
             logHandler?(DebugLog(
                 event: "Refinement Fallback",
-                details: ["reason": "Error during refinement, returning raw text"]
+                details: [
+                    "reason": "Error during refinement, returning raw text",
+                    "error": error.localizedDescription,
+                    "underlying_error": String(describing: error)
+                ]
             ))
             return rawText
         }
@@ -354,6 +422,15 @@ public final class TranscriptionService {
         // End boundary
         body.append("--\(boundary)--\r\n")
 
+        return body
+    }
+
+    private func responseSnippet(from data: Data, limit: Int = 1000) -> String {
+        let body = String(data: data, encoding: .utf8) ?? "<non-utf8>"
+        if body.count > limit {
+            let prefix = body.prefix(limit)
+            return String(prefix) + " [truncated]"
+        }
         return body
     }
 }

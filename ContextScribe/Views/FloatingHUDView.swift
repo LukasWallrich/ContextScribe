@@ -48,6 +48,7 @@ public class FloatingHUDWindow: NSWindow {
 
     private var hudState: HUDState = .hidden
     private let offsetFromCursor: CGFloat
+    private let cursorPositionService: CursorPositionService
     public var onModeSelected: ((String) -> Void)?
 
     // Audio level tracking for waveform visualization
@@ -57,8 +58,12 @@ public class FloatingHUDWindow: NSWindow {
 
     // MARK: - Initialization
 
-    public init(offsetFromCursor: CGFloat = AppConfig.UI.hudOffsetFromCursor) {
+    public init(
+        offsetFromCursor: CGFloat = AppConfig.UI.hudOffsetFromCursor,
+        cursorPositionService: CursorPositionService = CursorPositionService()
+    ) {
         self.offsetFromCursor = offsetFromCursor
+        self.cursorPositionService = cursorPositionService
 
         // Create window with transparent background
         super.init(
@@ -97,6 +102,13 @@ public class FloatingHUDWindow: NSWindow {
     /// Updates the HUD state and shows/hides accordingly
     /// - Parameter state: New HUD state
     public func setState(_ state: HUDState) {
+        let previousState = hudState
+
+        // Fresh waveform for each recording session (including pre-buffer)
+        if isAudioState(state) && !isAudioState(previousState) {
+            clearAudioLevels()
+        }
+
         hudState = state
         updateContent()
         updateInteractivity()
@@ -116,6 +128,15 @@ public class FloatingHUDWindow: NSWindow {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 self?.setState(.hidden)
             }
+        }
+    }
+
+    private func isAudioState(_ state: HUDState) -> Bool {
+        switch state {
+        case .preBuffering, .recording, .inactivityPrompt:
+            return true
+        default:
+            return false
         }
     }
 
@@ -166,32 +187,115 @@ public class FloatingHUDWindow: NSWindow {
         }
     }
 
-    /// Positions the window near the mouse cursor
+    /// Positions the window using waterfall strategy:
+    /// 1. Priority A: Near text cursor (if Accessibility permission granted and cursor detectable)
+    /// 2. Priority B: Near mouse cursor (current behavior)
+    /// 3. Priority C: Screen center-bottom (ultimate fallback)
     private func positionWindow() {
-        let mouseLocation = NSEvent.mouseLocation
-        var origin = mouseLocation
+        var origin: CGPoint
+        var referencePoint: CGPoint
 
-        // Offset from cursor
-        origin.x += offsetFromCursor
-        origin.y -= offsetFromCursor
-
-        // Ensure window stays on screen
-        if let screen = NSScreen.main {
-            let screenFrame = screen.visibleFrame
-            let windowFrame = self.frame
-
-            // Adjust if too far right
-            if origin.x + windowFrame.width > screenFrame.maxX {
-                origin.x = mouseLocation.x - windowFrame.width - offsetFromCursor
-            }
-
-            // Adjust if too far down
-            if origin.y - windowFrame.height < screenFrame.minY {
-                origin.y = mouseLocation.y + offsetFromCursor
-            }
+        // Priority A: Try cursor position
+        if let cursorPosition = cursorPositionService.getCursorPosition() {
+            referencePoint = cursorPosition
+            origin = CGPoint(
+                x: cursorPosition.x + offsetFromCursor,
+                y: cursorPosition.y - AppConfig.UI.cursorOffsetBelow
+            )
+        }
+        // Priority B: Fall back to mouse
+        else if let mousePosition = getMousePosition() {
+            referencePoint = mousePosition
+            origin = CGPoint(
+                x: mousePosition.x + offsetFromCursor,
+                y: mousePosition.y - offsetFromCursor
+            )
+        }
+        // Priority C: Ultimate fallback - center bottom of screen
+        else {
+            referencePoint = getCenterBottomPosition()
+            origin = referencePoint
         }
 
+        // Adjust to keep window on screen
+        origin = adjustOriginToFitScreen(origin, referencePoint: referencePoint)
+
         self.setFrameOrigin(origin)
+    }
+
+    /// Get mouse cursor position
+    /// - Returns: Mouse position in screen coordinates, or nil if at (0,0)
+    private func getMousePosition() -> CGPoint? {
+        let mouseLocation = NSEvent.mouseLocation
+
+        // Treat (0,0) as invalid - very rare but possible edge case
+        if mouseLocation.x == 0 && mouseLocation.y == 0 {
+            return nil
+        }
+
+        return mouseLocation
+    }
+
+    /// Get center-bottom position of main screen
+    /// - Returns: Center bottom position for HUD
+    private func getCenterBottomPosition() -> CGPoint {
+        guard let screen = NSScreen.main else {
+            // Absolute fallback if no screen found (shouldn't happen)
+            return CGPoint(x: 400, y: 300)
+        }
+
+        let screenFrame = screen.visibleFrame
+        let windowFrame = self.frame
+
+        return CGPoint(
+            x: screenFrame.midX - (windowFrame.width / 2),
+            y: screenFrame.minY + 100  // 100px from bottom
+        )
+    }
+
+    /// Adjusts origin to keep window on screen
+    /// - Parameters:
+    ///   - origin: Proposed origin point
+    ///   - referencePoint: The point we're positioning relative to (for smart adjustment)
+    /// - Returns: Adjusted origin that keeps window fully visible
+    private func adjustOriginToFitScreen(
+        _ origin: CGPoint,
+        referencePoint: CGPoint
+    ) -> CGPoint {
+        guard let screen = NSScreen.main else {
+            return origin
+        }
+
+        var adjusted = origin
+        let screenFrame = screen.visibleFrame
+        let windowFrame = self.frame
+
+        // Adjust if too far right - flip to left of reference point
+        if adjusted.x + windowFrame.width > screenFrame.maxX {
+            adjusted.x = referencePoint.x - windowFrame.width - offsetFromCursor
+        }
+
+        // Adjust if too far down/below screen - flip to above reference point
+        if adjusted.y - windowFrame.height < screenFrame.minY {
+            adjusted.y = referencePoint.y + offsetFromCursor
+        }
+
+        // Ensure not off left edge
+        adjusted.x = max(adjusted.x, screenFrame.minX)
+
+        // Ensure not off top edge
+        adjusted.y = min(adjusted.y, screenFrame.maxY)
+
+        // Final bounds check - ensure window is fully on screen
+        if adjusted.x + windowFrame.width > screenFrame.maxX {
+            adjusted.x = screenFrame.maxX - windowFrame.width
+        }
+
+        if adjusted.y - windowFrame.height < screenFrame.minY {
+            adjusted.y = screenFrame.minY + windowFrame.height
+        }
+
+        return adjusted
     }
 
     /// Updates the window content based on current state
@@ -400,6 +504,7 @@ struct HUDContentView: View {
 struct WaveformView: View {
     let levelHistory: [Float]
     let isActive: Bool
+    private let minimumBarCount = 24
 
     // Convert dB to normalized 0-1 range
     // Typical range: -60dB (silence) to 0dB (max)
@@ -413,31 +518,53 @@ struct WaveformView: View {
     var body: some View {
         GeometryReader { geometry in
             HStack(spacing: 2) {
-                // Show placeholder bars if no history yet
-                let levels = levelHistory.isEmpty ? Array(repeating: Float(-60), count: 20) : levelHistory
+                let levels = paddedLevels(from: levelHistory)
 
                 ForEach(Array(levels.enumerated()), id: \.offset) { index, level in
                     let normalized = normalizedLevel(level)
                     let barHeight = max(2, geometry.size.height * normalized)
 
                     RoundedRectangle(cornerRadius: 1)
-                        .fill(barColor(for: level))
+                        .fill(barColor(forNormalizedLevel: normalized))
                         .frame(width: 3, height: barHeight)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(height: 24)
     }
 
-    private func barColor(for level: Float) -> Color {
-        if level > -20 {
-            return .red                          // Loud/clipping
-        } else if level > -40 {
-            return isActive ? .green : .gray     // Normal speaking
-        } else {
-            return .gray.opacity(0.5)            // Quiet/silence
+    private func paddedLevels(from history: [Float]) -> [Float] {
+        let paddingNeeded = max(minimumBarCount - history.count, 0)
+        if paddingNeeded == 0 {
+            return history
         }
+
+        return history + Array(repeating: Float(-60), count: paddingNeeded)
+    }
+
+    private func barColor(forNormalizedLevel normalized: CGFloat) -> Color {
+        // Keep inactive states subdued
+        if !isActive {
+            return Color.gray.opacity(0.4 + 0.3 * Double(normalized))
+        }
+
+        // Treat very quiet values as idle
+        if normalized < 0.12 {
+            return Color.gray.opacity(0.5)
+        }
+
+        // Start color ramp once we get into speaking range (-45dB and above)
+        let rampStart: CGFloat = 0.25
+        let rampProgress = max(0, min(1, (normalized - rampStart) / (1 - rampStart)))
+
+        // Ease the ramp so red appears only at higher peaks
+        let adjusted = pow(Double(rampProgress), 1.35)
+
+        // Hue from green (0.33) through yellow to red (0.0)
+        let hue = 0.33 - (0.33 * Double(adjusted))
+        let brightness = 0.85 + 0.1 * Double(1 - adjusted)
+        return Color(hue: hue, saturation: 0.9, brightness: brightness)
     }
 }
 

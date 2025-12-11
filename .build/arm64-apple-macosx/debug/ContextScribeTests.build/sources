@@ -5,7 +5,9 @@
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CursorPositionServiceTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/InjectionServiceTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/KeychainServiceTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/VocabularySnippetsTests.swift

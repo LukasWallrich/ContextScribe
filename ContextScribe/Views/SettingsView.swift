@@ -3,8 +3,7 @@ import AppKit
 
 struct SettingsView: View {
     @EnvironmentObject var appState: AppState
-    @State private var selectedTab: SettingsTab = .dictation
-    @State private var searchText = ""
+    @State private var selectedTab: SettingsTab = .general
     @State private var apiKeyInput = ""
     @State private var showingKeychainError = false
     @State private var keychainErrorMessage = ""
@@ -12,11 +11,12 @@ struct SettingsView: View {
     private let keychainService = KeychainService()
 
     enum SettingsTab: String, CaseIterable, Identifiable {
+        case general = "General"
         case dictation = "Dictation"
         case modes = "Modes"
+        case vocabularySnippets = "Vocabulary & Snippets"
         case account = "Account & API"
         case context = "Context & Privacy"
-        case general = "General"
         case debugging = "Debugging"
 
         var id: String { rawValue }
@@ -25,6 +25,7 @@ struct SettingsView: View {
             switch self {
             case .dictation: return "mic.fill"
             case .modes: return "list.bullet.rectangle"
+            case .vocabularySnippets: return "character.book.closed"
             case .account: return "key.fill"
             case .context: return "wand.and.stars"
             case .general: return "gearshape.fill"
@@ -36,6 +37,7 @@ struct SettingsView: View {
             switch self {
             case .dictation: return .blue
             case .modes: return .green
+            case .vocabularySnippets: return .orange
             case .account: return .gray
             case .context: return .purple
             case .general: return .gray
@@ -48,19 +50,6 @@ struct SettingsView: View {
         NavigationSplitView {
             // Sidebar
             VStack(alignment: .leading, spacing: 12) {
-                // Search bar
-                HStack {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundColor(.gray)
-                    TextField("Search", text: $searchText)
-                        .textFieldStyle(.plain)
-                }
-                .padding(8)
-                .background(Color(NSColor.textBackgroundColor))
-                .cornerRadius(6)
-                .padding(.horizontal)
-                .padding(.top, 8)
-
                 // Navigation items
                 List(SettingsTab.allCases, selection: $selectedTab) { tab in
                     Label {
@@ -78,29 +67,32 @@ struct SettingsView: View {
             // Detail view
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
-                    PermissionsHeaderView(
-                        microphoneStatus: appState.microphonePermissionStatus,
-                        accessibilityStatus: appState.accessibilityPermissionStatus,
-                        onRequestMicrophone: {
-                            Task {
-                                await appState.requestMicrophonePermission()
-                                appState.refreshPermissions()
-                            }
-                        },
-                        onRequestAccessibility: {
-                            appState.requestAccessibilityPermission()
-                            // Accessibility permission updates after the user responds in System Settings
-                            Task {
-                                try? await Task.sleep(nanoseconds: 1_000_000_000)
-                                await MainActor.run {
+                    // Show permissions only on General tab
+                    if selectedTab == .general {
+                        PermissionsHeaderView(
+                            microphoneStatus: appState.microphonePermissionStatus,
+                            accessibilityStatus: appState.accessibilityPermissionStatus,
+                            onRequestMicrophone: {
+                                Task {
+                                    await appState.requestMicrophonePermission()
                                     appState.refreshPermissions()
                                 }
+                            },
+                            onRequestAccessibility: {
+                                appState.requestAccessibilityPermission()
+                                // Accessibility permission updates after the user responds in System Settings
+                                Task {
+                                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                                    await MainActor.run {
+                                        appState.refreshPermissions()
+                                    }
+                                }
+                            },
+                            onRefreshStatuses: {
+                                appState.refreshPermissions()
                             }
-                        },
-                        onRefreshStatuses: {
-                            appState.refreshPermissions()
-                        }
-                    )
+                        )
+                    }
 
                     // Title
                     Text(selectedTab.rawValue)
@@ -114,6 +106,8 @@ struct SettingsView: View {
                         DictationSettingsView()
                     case .modes:
                         ModesSettingsView()
+                    case .vocabularySnippets:
+                        VocabularySnippetsView()
                     case .account:
                         AccountSettingsView()
                     case .context:
@@ -434,65 +428,110 @@ struct ContextSettingsView: View {
             }
 
             // Clipboard Settings
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Clipboard Settings")
-                    .font(.headline)
+            VStack(alignment: .leading, spacing: 24) {
+                // Max Clipboard Characters
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Max Clipboard Characters")
+                            .font(.headline)
 
-                SettingRow(
-                    title: "Max Clipboard Characters",
-                    subtitle: "Limit how much of your clipboard is shared with the model for context."
-                ) {
-                    HStack(spacing: 12) {
-                        Stepper(
+                        Spacer()
+
+                        Text(formatMaxClipboardLength(appState.maxClipboardLength))
+                            .font(.headline)
+                            .foregroundColor(.blue)
+                    }
+
+                    VStack(spacing: 8) {
+                        Slider(
                             value: Binding(
-                                get: { appState.maxClipboardLength },
+                                get: {
+                                    // If no limit (0), show slider at max position
+                                    appState.maxClipboardLength == 0 ? 25000.0 : Double(appState.maxClipboardLength)
+                                },
                                 set: { newValue in
-                                    appState.maxClipboardLength = newValue
+                                    if newValue >= 25000 {
+                                        appState.maxClipboardLength = 0 // 0 means no limit
+                                    } else {
+                                        appState.maxClipboardLength = Int(newValue)
+                                    }
                                     appState.saveSettings()
                                 }
                             ),
-                            in: 0...20000,
-                            step: 500
-                        ) {
-                            Text("\(appState.maxClipboardLength.formatted()) chars")
-                                .font(.system(.body, design: .monospaced))
-                        }
+                            in: 0...25000,
+                            step: 1000
+                        )
 
-                        Button("Reset to Default") {
-                            appState.maxClipboardLength = AppConfig.Context.maxContextChars
-                            appState.saveSettings()
+                        HStack {
+                            Text("0 chars")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+
+                            Spacer()
+
+                            Text("Character limit")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+
+                            Spacer()
+
+                            Text("No Limit")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
-                        .buttonStyle(.bordered)
                     }
                 }
 
-                SettingRow(
-                    title: "Clipboard Max Age",
-                    subtitle: "Ignore clipboard content that hasn't changed in this many minutes."
-                ) {
-                    HStack(spacing: 12) {
+                // Clipboard Max Age
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text("Clipboard Max Age")
+                            .font(.headline)
+
+                        Spacer()
+
+                        Text(formatClipboardMaxAge(appState.clipboardMaxAge))
+                            .font(.headline)
+                            .foregroundColor(.blue)
+                    }
+
+                    VStack(spacing: 8) {
                         Slider(
                             value: Binding(
-                                get: { appState.clipboardMaxAge / 60.0 }, // Convert to minutes for display
+                                get: {
+                                    // If no limit (0), show slider at max position
+                                    appState.clipboardMaxAge == 0 ? 65.0 : appState.clipboardMaxAge / 60.0
+                                },
                                 set: { newValue in
-                                    appState.clipboardMaxAge = newValue * 60.0 // Convert back to seconds
+                                    if newValue >= 65 {
+                                        appState.clipboardMaxAge = 0 // 0 means no limit
+                                    } else {
+                                        appState.clipboardMaxAge = newValue * 60.0
+                                    }
                                     appState.saveSettings()
                                 }
                             ),
-                            in: 1...60,
+                            in: 1...65,
                             step: 1
                         )
-                        .frame(width: 200)
 
-                        Text(formatClipboardMaxAge(appState.clipboardMaxAge))
-                            .font(.system(.body, design: .monospaced))
-                            .frame(width: 80, alignment: .leading)
+                        HStack {
+                            Text("1 min")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
 
-                        Button("Reset to Default") {
-                            appState.clipboardMaxAge = 600.0
-                            appState.saveSettings()
+                            Spacer()
+
+                            Text("Max age")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+
+                            Spacer()
+
+                            Text("No Limit")
+                                .font(.caption)
+                                .foregroundColor(.secondary)
                         }
-                        .buttonStyle(.bordered)
                     }
                 }
             }
@@ -507,7 +546,17 @@ struct ContextSettingsView: View {
         return "\(minutes) min"
     }
 
+    private func formatMaxClipboardLength(_ chars: Int) -> String {
+        if chars == 0 {
+            return "No Limit"
+        }
+        return "\(chars.formatted()) chars"
+    }
+
     private func formatClipboardMaxAge(_ seconds: TimeInterval) -> String {
+        if seconds == 0 {
+            return "No Limit"
+        }
         let minutes = Int(seconds) / 60
         if minutes == 1 {
             return "1 min"

@@ -1,18 +1,43 @@
 import XCTest
+import AppKit
 @testable import ContextScribe
 
 final class InjectionServiceTests: XCTestCase {
 
     var service: InjectionService!
+    var originalClipboard: String?
 
     override func setUp() {
         super.setUp()
         service = InjectionService(pasteDelay: 1000) // 1ms for faster tests
+
+        // Back up the current clipboard
+        originalClipboard = NSPasteboard.general.string(forType: .string)
     }
 
     override func tearDown() {
+        // Restore the original clipboard
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        if let original = originalClipboard {
+            pasteboard.setString(original, forType: .string)
+        }
+
         service = nil
+        originalClipboard = nil
         super.tearDown()
+    }
+
+    // MARK: - Helper Methods
+
+    /// Waits for the clipboard to be restored after injection
+    private func waitForClipboardRestore() {
+        let expectation = XCTestExpectation(description: "Wait for clipboard restore")
+        // Wait slightly longer than pasteDelay + 100ms (the restore delay in InjectionService)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            expectation.fulfill()
+        }
+        wait(for: [expectation], timeout: 1.0)
     }
 
     // MARK: - Initialization Tests
@@ -69,12 +94,8 @@ final class InjectionServiceTests: XCTestCase {
         // We can't fully test the paste simulation, but we can test the flow
         XCTAssertNoThrow(try service.injectText(textToInject, context: context))
 
-        // Give time for clipboard restoration
-        let expectation = XCTestExpectation(description: "Wait for clipboard restore")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            expectation.fulfill()
-        }
-        wait(for: [expectation], timeout: 1.0)
+        // Wait for clipboard restoration
+        waitForClipboardRestore()
     }
 
     // MARK: - Notification Tests
@@ -98,6 +119,7 @@ final class InjectionServiceTests: XCTestCase {
         let longText = String(repeating: "Lorem ipsum dolor sit amet. ", count: 100)
 
         XCTAssertNoThrow(try service.injectText(longText, context: context))
+        waitForClipboardRestore()
     }
 
     func testInjectUnicodeText() {
@@ -112,6 +134,7 @@ final class InjectionServiceTests: XCTestCase {
         let unicodeText = "Hello 世界 🌍 Привет"
 
         XCTAssertNoThrow(try service.injectText(unicodeText, context: context))
+        waitForClipboardRestore()
     }
 
     func testInjectSpecialCharacters() {
@@ -126,6 +149,7 @@ final class InjectionServiceTests: XCTestCase {
         let codeText = "let x = \"test\"; // Comment\nreturn x;"
 
         XCTAssertNoThrow(try service.injectText(codeText, context: context))
+        waitForClipboardRestore()
     }
 
     // MARK: - Context Profile Tests
@@ -143,6 +167,7 @@ final class InjectionServiceTests: XCTestCase {
             )
 
             XCTAssertNoThrow(try service.injectText("Test text", context: context))
+            waitForClipboardRestore()
         }
     }
 }

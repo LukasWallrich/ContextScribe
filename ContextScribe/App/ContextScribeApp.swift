@@ -29,6 +29,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var statusItem: NSStatusItem?
     var floatingHUD: FloatingHUDWindow?
     var coordinator: DictationCoordinator?
+    var cursorPositionService: CursorPositionService?
     var appState: AppState?
     var eventMonitor: Any?
     var settingsWindow: NSWindow?
@@ -55,8 +56,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Create coordinator
         coordinator = DictationCoordinator()
 
+        // Create cursor position service
+        cursorPositionService = CursorPositionService()
+
         // Create floating HUD
-        floatingHUD = FloatingHUDWindow()
+        floatingHUD = FloatingHUDWindow(
+            cursorPositionService: cursorPositionService ?? CursorPositionService()
+        )
 
         // Connect HUD mode selection to coordinator
         floatingHUD?.onModeSelected = { [weak self] modeName in
@@ -117,13 +123,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     private func setupMenuBar() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
+        let menuBarIcon = MenuBarIconGenerator.createMenuBarIcon()
         if let button = statusItem?.button {
-            button.image = MenuBarIconGenerator.createMenuBarIcon()
+            button.image = menuBarIcon
             button.toolTip = "ContextScribe - Hold or double-tap Fn to dictate"
         }
 
         // Initialize animated menu bar icon
-        animatedMenuBarIcon = AnimatedMenuBarIcon(statusItem: statusItem)
+        animatedMenuBarIcon = AnimatedMenuBarIcon(statusItem: statusItem, baseIcon: menuBarIcon)
 
         setupMenu()
 
@@ -327,6 +334,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
+        // Refresh cursor position service permissions when settings open
+        cursorPositionService?.refreshPermissionStatus()
+
         // If settings window already exists, just bring it to front
         if let window = settingsWindow {
             window.makeKeyAndOrderFront(nil)
@@ -400,6 +410,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.clipboardMonitor = state.clipboardMonitor
         coordinator.allowedContextSources = state.allowedContextSources
         coordinator.modeManager = state.modeManager
+        coordinator.vocabularyManager = state.vocabularyManager
+        coordinator.snippetManager = state.snippetManager
         coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
         coordinator.logHandler = { [weak state] log in
             state?.addDebugLog(log)
@@ -455,7 +467,7 @@ class AppState: ObservableObject {
     @Published var contextEnabled = true
     @Published var safetyTimeout: Double = 300.0
     @Published var language = "en"
-    @Published var refinementModel = "gpt-4o-mini"
+    @Published var refinementModel = "gpt-5-nano"
     @Published var maxClipboardLength = AppConfig.Context.maxContextChars
     @Published var clipboardMaxAge: TimeInterval = 600.0 // 10 minutes default
     @Published var allowAppName = true
@@ -481,6 +493,12 @@ class AppState: ObservableObject {
 
     // Mode management
     @Published var modeManager = ModeManager()
+
+    // Vocabulary & Snippets
+    @Published var vocabularyManager = CustomVocabularyManager()
+    @Published var snippetManager = SnippetManager()
+
+    private var cancellables = Set<AnyCancellable>()
 
     // Usage stats
     @Published var audioProcessedSeconds: Int = 0 {
@@ -526,6 +544,11 @@ class AppState: ObservableObject {
 
         // Start clipboard monitoring
         clipboardMonitor.startMonitoring()
+
+        // Forward snippet manager changes to trigger UI updates
+        snippetManager.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }.store(in: &cancellables)
     }
 
     private func loadSettings() {
@@ -551,6 +574,10 @@ class AppState: ObservableObject {
         // Load recent recordings settings
         maxRecentRecordings = defaults.integer(forKey: "maxRecentRecordings", default: 3)
         RecentRecordingsManager.shared.maxRecordings = maxRecentRecordings
+
+        // Load vocabulary and snippets
+        vocabularyManager = CustomVocabularyManager.load()
+        snippetManager.load()
     }
 
     func saveSettings() {
@@ -575,6 +602,10 @@ class AppState: ObservableObject {
         } else {
             defaults.removeObject(forKey: "selectedInputDeviceID")
         }
+
+        // Save vocabulary and snippets
+        vocabularyManager.save()
+        snippetManager.save()
     }
 
     nonisolated func addDebugLog(_ log: DebugLog) {

@@ -56,6 +56,8 @@ public final class DictationCoordinator: ObservableObject {
     public var safetyTimeout: Double = 300.0
     public var refinementModel = "gpt-4o-mini"
     public var modeManager: ModeManager?
+    public var vocabularyManager: CustomVocabularyManager?
+    public var snippetManager: SnippetManager?
     public var clipboardMonitor: ClipboardMonitorService?
     public var maxClipboardLength = AppConfig.Context.maxContextChars {
         didSet {
@@ -401,13 +403,34 @@ public final class DictationCoordinator: ObservableObject {
             // Clear mode override after use
             clearModeOverride()
 
+            // Get custom vocabulary and snippet expansion rules
+            let customVocabulary = vocabularyManager?.toPromptString()
+            let snippetRules: String? = {
+                guard let snippetList = snippetManager?.toPromptString() else {
+                    return nil
+                }
+                return AppConfig.snippetExpansionRules(snippetList: snippetList)
+            }()
+
+            logHandler?(DebugLog(
+                event: "Customization Loaded",
+                details: [
+                    "has_custom_vocabulary": String(customVocabulary != nil),
+                    "has_snippet_rules": String(snippetRules != nil),
+                    "vocabulary_count": "\(vocabularyManager?.words.count ?? 0) words",
+                    "snippet_count": "\(snippetManager?.snippets.count ?? 0) snippets"
+                ]
+            ))
+
             // Transcribe and refine
             let refinedText = try await transcriptionService.transcribeAndRefine(
                 audioFile: audioURL,
                 language: language,
                 context: context,
                 model: refinementModel,
-                customFormattingRules: customFormattingRules
+                customFormattingRules: customFormattingRules,
+                customVocabulary: customVocabulary,
+                snippetExpansionRules: snippetRules
             )
 
             // Update request count

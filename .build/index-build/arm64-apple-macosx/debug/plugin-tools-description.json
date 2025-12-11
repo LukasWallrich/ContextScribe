@@ -81,6 +81,10 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/CustomVocabulary.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift"
         },
         {
@@ -90,6 +94,10 @@
         {
           "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/SnippetManager.swift"
         },
         {
           "kind" : "file",
@@ -110,6 +118,10 @@
         {
           "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/CursorPositionService.swift"
         },
         {
           "kind" : "file",
@@ -181,6 +193,10 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/VocabularySnippetsView.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift"
         },
         {
@@ -203,14 +219,17 @@
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextScribeApp.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AppConfig.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextData.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/CustomVocabulary.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DebugLog.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DictationProfile.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModeConfiguration.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/SnippetManager.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioEngineService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioInputDeviceMonitor.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ClipboardMonitorService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextManagerService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/CursorPositionService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DictationCoordinator.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/InjectionService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/KeychainService.swift.o",
@@ -228,6 +247,7 @@
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/FloatingHUDView.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModesSettingsView.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/SettingsView.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/VocabularySnippetsView.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/resource_bundle_accessor.swift.o"
       ],
       "otherArguments" : [
@@ -301,14 +321,17 @@
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/App/ContextScribeApp.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/AppConfig.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/CustomVocabulary.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/SnippetManager.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioEngineService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioInputDeviceMonitor.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ClipboardMonitorService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/CursorPositionService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift",
@@ -326,6 +349,7 @@
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/ModesSettingsView.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/VocabularySnippetsView.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift"
       ],
       "tempsPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build",
@@ -471,6 +495,10 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CursorPositionServiceTests.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift"
         },
         {
@@ -484,6 +512,10 @@
         {
           "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/VocabularySnippetsTests.swift"
         },
         {
           "kind" : "file",
@@ -509,10 +541,12 @@
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/CircularAudioBufferTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/ContextDataTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/ContextManagerServiceTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/CursorPositionServiceTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/DictationProfileTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/InjectionServiceTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/KeychainServiceTests.swift.o",
-        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/TranscriptionServiceTests.swift.o"
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/TranscriptionServiceTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/VocabularySnippetsTests.swift.o"
       ],
       "otherArguments" : [
         "-target",
@@ -592,10 +626,12 @@
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CursorPositionServiceTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/InjectionServiceTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/KeychainServiceTests.swift",
-        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift"
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/VocabularySnippetsTests.swift"
       ],
       "tempsPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build",
       "wholeModuleOptimization" : false
@@ -615,14 +651,17 @@
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/App/ContextScribeApp.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/AppConfig.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/CustomVocabulary.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/SnippetManager.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioEngineService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioInputDeviceMonitor.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ClipboardMonitorService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/CursorPositionService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift",
@@ -640,6 +679,7 @@
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/ModesSettingsView.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/VocabularySnippetsView.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift",
       "-I",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules",
@@ -791,10 +831,12 @@
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CursorPositionServiceTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/InjectionServiceTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/KeychainServiceTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/VocabularySnippetsTests.swift",
       "-I",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules",
       "-target",
@@ -906,6 +948,10 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/CustomVocabulary.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift"
         },
         {
@@ -915,6 +961,10 @@
         {
           "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/SnippetManager.swift"
         },
         {
           "kind" : "file",
@@ -935,6 +985,10 @@
         {
           "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/CursorPositionService.swift"
         },
         {
           "kind" : "file",
@@ -1006,6 +1060,10 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/VocabularySnippetsView.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift"
         }
       ],
@@ -1062,6 +1120,10 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CursorPositionServiceTests.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift"
         },
         {
@@ -1075,6 +1137,10 @@
         {
           "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/TranscriptionServiceTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/VocabularySnippetsTests.swift"
         }
       ],
       "outputFilePath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/sources"

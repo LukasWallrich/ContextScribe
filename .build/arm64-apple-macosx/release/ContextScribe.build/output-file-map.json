@@ -22,6 +22,12 @@
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ContextData.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ContextData.dia"
   },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/CustomVocabulary.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CustomVocabulary.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CustomVocabulary~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CustomVocabulary.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CustomVocabulary.dia"
+  },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift": {
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/DebugLog.swift.o",
     "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/DebugLog~partial.swiftmodule",
@@ -39,6 +45,12 @@
     "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ModeConfiguration~partial.swiftmodule",
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ModeConfiguration.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ModeConfiguration.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/SnippetManager.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SnippetManager.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SnippetManager~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SnippetManager.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SnippetManager.dia"
   },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift": {
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/AudioCaptureService.swift.o",
@@ -69,6 +81,12 @@
     "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ContextManagerService~partial.swiftmodule",
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ContextManagerService.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/ContextManagerService.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/CursorPositionService.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CursorPositionService.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CursorPositionService~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CursorPositionService.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/CursorPositionService.dia"
   },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift": {
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/DictationCoordinator.swift.o",
@@ -171,6 +189,12 @@
     "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SettingsView~partial.swiftmodule",
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SettingsView.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/SettingsView.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/VocabularySnippetsView.swift": {
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/VocabularySnippetsView.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/VocabularySnippetsView~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/VocabularySnippetsView.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/VocabularySnippetsView.dia"
   },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift": {
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/release/ContextScribe.build/resource_bundle_accessor.swift.o",

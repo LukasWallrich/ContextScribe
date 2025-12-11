@@ -38,19 +38,20 @@ final class AppConfigTests: XCTestCase {
             contextJSON: #"{"app": "Mail", "window": "Inbox"}"#
         )
 
-        XCTAssertTrue(prompt.contains("CURRENT PROFILE: Email"), "Prompt should include profile name")
+        XCTAssertTrue(prompt.contains("**Active Style Profile:** Email"), "Prompt should include profile name")
         XCTAssertTrue(prompt.contains(#"{"app": "Mail", "window": "Inbox"}"#), "Prompt should include context JSON")
-        XCTAssertTrue(prompt.contains("Instruction Detection"), "Prompt should include instruction detection rules")
-        XCTAssertTrue(prompt.contains("Entity Repair"), "Prompt should include entity repair rules")
-        XCTAssertTrue(prompt.contains("Content Safety"), "Prompt should include content safety rules")
-        XCTAssertTrue(prompt.contains("Style"), "Prompt should include profile formatting rules")
+        XCTAssertTrue(prompt.contains("CONTEXTUAL DATA"), "Prompt should include contextual data section")
+        XCTAssertTrue(prompt.contains("PRIME DIRECTIVE: THE SEPARATION OF POWERS"), "Prompt should include mode separation")
+        XCTAssertTrue(prompt.contains("SCRIBE"), "Prompt should include scribe mode")
+        XCTAssertTrue(prompt.contains("EDITOR"), "Prompt should include editor mode")
+        XCTAssertTrue(prompt.contains("Formatting Rules:"), "Prompt should include profile formatting rules")
     }
 
     func testSystemPromptWithDifferentProfiles() {
         let codePrompt = AppConfig.systemPrompt(profileName: "Code", contextJSON: "{}")
-        XCTAssertTrue(codePrompt.contains("CURRENT PROFILE: Code"))
+        XCTAssertTrue(codePrompt.contains("**Active Style Profile:** Code"))
 
         let chatPrompt = AppConfig.systemPrompt(profileName: "Chat", contextJSON: "{}")
-        XCTAssertTrue(chatPrompt.contains("CURRENT PROFILE: Chat"))
+        XCTAssertTrue(chatPrompt.contains("**Active Style Profile:** Chat"))
     }
 }

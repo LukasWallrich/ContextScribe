@@ -24,6 +24,8 @@ public final class AnimatedMenuBarIcon {
     private var shakeOffset: CGFloat = 0
     private let lock = NSLock()
 
+    private let baseIcon: NSImage
+    private let templateIcon: NSImage
     private let baseColor = NSColor(srgbRed: 0.99, green: 0.33, blue: 0.65, alpha: 1.0) // Pink
     private let ambientColor = NSColor(srgbRed: 0.99, green: 0.65, blue: 0.33, alpha: 1.0) // Amber
     private let processingColor = NSColor(srgbRed: 0.33, green: 0.65, blue: 0.99, alpha: 1.0) // Blue
@@ -39,8 +41,18 @@ public final class AnimatedMenuBarIcon {
 
     /// Creates an animated menu bar icon controller
     /// - Parameter statusItem: The NSStatusItem to update
-    public init(statusItem: NSStatusItem?) {
+    public init(statusItem: NSStatusItem?, baseIcon: NSImage) {
         self.statusItem = statusItem
+        self.baseIcon = baseIcon
+
+        if let templateCopy = baseIcon.copy() as? NSImage {
+            templateCopy.isTemplate = true
+            self.templateIcon = templateCopy
+        } else {
+            baseIcon.isTemplate = true
+            self.templateIcon = baseIcon
+        }
+
         updateIcon(for: .idle)
     }
 
@@ -191,71 +203,28 @@ public final class AnimatedMenuBarIcon {
     }
 
     private func updateIcon(for state: IconState, customColor: NSColor? = nil, shakeOffset: CGFloat = 0) {
-        let color: NSColor
-        switch state {
-        case .idle:
-            color = baseColor
-        case .preBuffering:
-            color = customColor ?? baseColor
-        case .recording:
-            color = customColor ?? baseColor
-        case .recordingPaused:
-            color = customColor ?? ambientColor
-        case .processing:
-            color = processingColor
-        case .success:
-            color = successColor
-        case .error:
-            color = errorColor
-        }
+        let button = statusItem?.button
+        let color = colorForState(state, customColor: customColor)
 
-        let icon = generateIcon(color: color, shakeOffset: shakeOffset)
-        statusItem?.button?.image = icon
+        if state == .idle {
+            button?.image = baseIcon
+            button?.contentTintColor = nil
+        } else {
+            button?.image = shiftedIcon(templateIcon, offsetX: shakeOffset)
+            button?.contentTintColor = color
+        }
     }
 
-    private func generateIcon(color: NSColor, shakeOffset: CGFloat = 0) -> NSImage {
-        let size = NSSize(width: 18, height: 18)
-        let image = NSImage(size: size)
+    private func shiftedIcon(_ image: NSImage, offsetX: CGFloat) -> NSImage {
+        guard offsetX != 0 else { return image }
 
-        image.lockFocus()
-
-        // Draw background
-        NSColor.clear.setFill()
-        NSBezierPath(rect: NSRect(origin: .zero, size: size)).fill()
-
-        // Draw microphone icon (simplified)
-        let centerX = size.width / 2 + shakeOffset
-        let centerY = size.height / 2
-
-        color.setFill()
-        color.setStroke()
-
-        // Microphone capsule
-        let capsulePath = NSBezierPath(ovalIn: NSRect(x: centerX - 3, y: centerY - 4, width: 6, height: 8))
-        capsulePath.fill()
-        capsulePath.stroke()
-
-        // Microphone stem
-        let stemPath = NSBezierPath()
-        stemPath.move(to: NSPoint(x: centerX - 1.5, y: centerY + 4))
-        stemPath.line(to: NSPoint(x: centerX - 1.5, y: centerY + 7))
-        stemPath.move(to: NSPoint(x: centerX + 1.5, y: centerY + 4))
-        stemPath.line(to: NSPoint(x: centerX + 1.5, y: centerY + 7))
-        stemPath.lineWidth = 1.5
-        stemPath.stroke()
-
-        // Sound waves (if recording)
-        let wavePath = NSBezierPath()
-        wavePath.move(to: NSPoint(x: centerX + 5, y: centerY - 1))
-        wavePath.line(to: NSPoint(x: centerX + 5, y: centerY + 1))
-        wavePath.move(to: NSPoint(x: centerX + 7, y: centerY - 2))
-        wavePath.line(to: NSPoint(x: centerX + 7, y: centerY + 2))
-        wavePath.lineWidth = 1
-        wavePath.stroke()
-
-        image.unlockFocus()
-
-        return image
+        let shifted = NSImage(size: image.size)
+        shifted.lockFocus()
+        let drawRect = NSRect(origin: NSPoint(x: offsetX, y: 0), size: image.size)
+        image.draw(in: drawRect, from: NSRect(origin: .zero, size: image.size), operation: .sourceOver, fraction: 1.0)
+        shifted.unlockFocus()
+        shifted.isTemplate = image.isTemplate
+        return shifted
     }
 
     private func pulseCycleForState(_ state: IconState) -> TimeInterval {
@@ -268,6 +237,29 @@ public final class AnimatedMenuBarIcon {
             return pausedPulseCycle
         default:
             return 1.0
+        }
+    }
+
+    private func colorForState(_ state: IconState, customColor: NSColor?) -> NSColor {
+        if let customColor {
+            return customColor
+        }
+
+        switch state {
+        case .idle:
+            return baseColor
+        case .preBuffering:
+            return baseColor
+        case .recording:
+            return baseColor
+        case .recordingPaused:
+            return ambientColor
+        case .processing:
+            return processingColor
+        case .success:
+            return successColor
+        case .error:
+            return errorColor
         }
     }
 }

@@ -63,9 +63,10 @@ public struct ContextData: Codable, Equatable {
     }
 
     /// Truncates clipboard text to the specified maximum length
-    /// - Parameter maxLength: Maximum number of characters to retain
+    /// - Parameter maxLength: Maximum number of characters to retain (0 = remove clipboard)
     /// - Returns: New ContextData with truncated clipboard text
     public func truncatingClipboard(to maxLength: Int) -> ContextData {
+        // 0 means remove clipboard entirely
         guard maxLength > 0 else {
             return ContextData(
                 clipboardText: nil,

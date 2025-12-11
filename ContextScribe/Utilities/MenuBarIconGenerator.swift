@@ -15,20 +15,23 @@ struct MenuBarIconGenerator {
     }
 
     private static func loadLogoImage() -> NSImage? {
+        // Look in both the SwiftPM resource bundle and the main bundle
+        let bundles: [Bundle] = [
+            Bundle.module,
+            Bundle.main
+        ]
+
         // Try multiple possible paths for the icon file
         let possibleNames = ["MenuBarIcon", "AppIcon", "ContextScribeLogo"]
-
-        for name in possibleNames {
-            if let image = NSImage(named: name) {
-                return scaleImageForMenuBar(image)
+        for bundle in bundles {
+            for name in possibleNames {
+                if let image = bundle.image(forResource: NSImage.Name(name)) {
+                    return scaleImageForMenuBar(image)
+                }
             }
-        }
 
-        // Try loading from bundle path directly
-        if let bundlePath = Bundle.main.resourcePath {
-            let iconPath = bundlePath + "/MenuBarIcon.png"
-            if FileManager.default.fileExists(atPath: iconPath),
-               let image = NSImage(contentsOfFile: iconPath) {
+            if let url = bundle.url(forResource: "MenuBarIcon", withExtension: "png"),
+               let image = NSImage(contentsOf: url) {
                 return scaleImageForMenuBar(image)
             }
         }

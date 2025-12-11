@@ -70,8 +70,8 @@ public final class ContextManagerService {
                 // If age is unknown, include clipboard (assume fresh)
                 return true
             }
-            // Exclude if clipboard is older than max age
-            return age <= clipboardMaxAge
+            // Exclude if clipboard is older than max age (0 means no limit)
+            return clipboardMaxAge == 0 || age <= clipboardMaxAge
         }()
 
         // Gather information
