@@ -7,7 +7,7 @@ final class ContextManagerServiceTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        service = ContextManagerService(maxContextChars: 2000)
+        service = ContextManagerService(maxContextChars: AppConfig.Context.maxContextChars)
     }
 
     override func tearDown() {
@@ -20,11 +20,26 @@ final class ContextManagerServiceTests: XCTestCase {
     func testDefaultInitialization() {
         let defaultService = ContextManagerService()
         XCTAssertNotNil(defaultService)
+        XCTAssertEqual(defaultService.maxContextChars, AppConfig.Context.maxContextChars)
     }
 
     func testCustomMaxChars() {
         let customService = ContextManagerService(maxContextChars: 1000)
         XCTAssertNotNil(customService)
+        XCTAssertEqual(customService.maxContextChars, 1000)
+    }
+
+    func testUpdatingMaxCharsAfterInitialization() {
+        service.maxContextChars = 1500
+        XCTAssertEqual(service.maxContextChars, 1500)
+
+        service.maxContextChars = -10
+        XCTAssertEqual(service.maxContextChars, 0)
+    }
+
+    func testDefaultAllowedSourcesEnabled() {
+        let defaultService = ContextManagerService()
+        XCTAssertEqual(defaultService.allowedSources, .all)
     }
 
     // MARK: - Profile Detection Tests
@@ -60,7 +75,6 @@ final class ContextManagerServiceTests: XCTestCase {
         XCTAssertNil(context.appName)
         XCTAssertNil(context.bundleID)
         XCTAssertEqual(context.profile, .standard)
-        XCTAssertFalse(context.isSecureField)
     }
 
     func testGatherContextWhenEnabled() {
@@ -68,7 +82,33 @@ final class ContextManagerServiceTests: XCTestCase {
 
         // Context should be gathered (may be nil if no clipboard/window, but should not equal .empty)
         XCTAssertNotNil(context)
-        XCTAssertFalse(context.isSecureField) // Should not be secure unless we're in a password field
+    }
+
+    func testGatherContextRespectsClipboardPreference() {
+        service.allowedSources = ContextSourcePreferences(
+            allowAppAndBundle: true,
+            allowWindowTitle: true,
+            allowClipboard: false
+        )
+
+        let context = service.gatherContext(enabled: true)
+
+        XCTAssertNil(context.clipboardText)
+    }
+
+    func testGatherContextRespectsAppAndWindowPreferences() {
+        service.allowedSources = ContextSourcePreferences(
+            allowAppAndBundle: false,
+            allowWindowTitle: false,
+            allowClipboard: true
+        )
+
+        let context = service.gatherContext(enabled: true)
+
+        XCTAssertNil(context.appName)
+        XCTAssertNil(context.bundleID)
+        XCTAssertNil(context.windowTitle)
+        XCTAssertEqual(context.profile, .standard)
     }
 
     // MARK: - Permission Tests
@@ -103,7 +143,6 @@ final class ContextManagerServiceTests: XCTestCase {
         XCTAssertNil(disabledContext.windowTitle)
         XCTAssertNil(disabledContext.appName)
         XCTAssertNil(disabledContext.bundleID)
-        XCTAssertFalse(disabledContext.isSecureField)
 
         let enabledContext = service.gatherContext(enabled: true)
         XCTAssertNotNil(enabledContext)

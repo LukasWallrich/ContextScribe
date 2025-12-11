@@ -37,12 +37,40 @@
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DictationProfile.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DictationProfile.dia"
   },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModeConfiguration.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModeConfiguration.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModeConfiguration~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModeConfiguration.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModeConfiguration.dia"
+  },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService.d",
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService.swift.o",
     "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService~partial.swiftmodule",
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioEngineService.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioEngineService.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioEngineService.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioEngineService~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioEngineService.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioEngineService.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioInputDeviceMonitor.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioInputDeviceMonitor.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioInputDeviceMonitor.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioInputDeviceMonitor~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioInputDeviceMonitor.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioInputDeviceMonitor.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ClipboardMonitorService.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ClipboardMonitorService.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ClipboardMonitorService.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ClipboardMonitorService~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ClipboardMonitorService.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ClipboardMonitorService.dia"
   },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextManagerService.d",
@@ -79,6 +107,20 @@
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/LaunchAtLoginService.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/LaunchAtLoginService.dia"
   },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/PermissionService.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/PermissionService.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/PermissionService.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/PermissionService~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/PermissionService.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/PermissionService.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/RecentRecordingsManager.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/RecentRecordingsManager.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/RecentRecordingsManager.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/RecentRecordingsManager~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/RecentRecordingsManager.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/RecentRecordingsManager.dia"
+  },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/TranscriptionService.d",
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/TranscriptionService.swift.o",
@@ -93,6 +135,20 @@
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AccessibilityHelper.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AccessibilityHelper.dia"
   },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AnimatedMenuBarIcon.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AnimatedMenuBarIcon.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AnimatedMenuBarIcon.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AnimatedMenuBarIcon~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AnimatedMenuBarIcon.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AnimatedMenuBarIcon.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioFileWriter.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioFileWriter.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioFileWriter.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioFileWriter~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioFileWriter.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioFileWriter.dia"
+  },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioLevelMonitor.d",
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioLevelMonitor.swift.o",
@@ -100,12 +156,40 @@
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioLevelMonitor.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioLevelMonitor.dia"
   },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/CircularAudioBuffer.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/CircularAudioBuffer.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/CircularAudioBuffer.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/CircularAudioBuffer~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/CircularAudioBuffer.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/CircularAudioBuffer.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/MenuBarIconGenerator.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/MenuBarIconGenerator.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/MenuBarIconGenerator.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/MenuBarIconGenerator~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/MenuBarIconGenerator.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/MenuBarIconGenerator.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/NotificationHelper.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/NotificationHelper.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/NotificationHelper.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/NotificationHelper~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/NotificationHelper.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/NotificationHelper.dia"
+  },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/FloatingHUDView.d",
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/FloatingHUDView.swift.o",
     "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/FloatingHUDView~partial.swiftmodule",
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/FloatingHUDView.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/FloatingHUDView.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/ModesSettingsView.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModesSettingsView.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModesSettingsView.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModesSettingsView~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModesSettingsView.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModesSettingsView.dia"
   },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/SettingsView.d",

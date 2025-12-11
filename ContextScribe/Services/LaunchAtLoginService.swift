@@ -13,8 +13,22 @@ public class LaunchAtLoginService {
     public func enable() throws {
         if #available(macOS 13.0, *) {
             let service = SMAppService.mainApp
-            if service.status != .enabled {
+            switch service.status {
+            case .enabled:
+                return
+            case .requiresApproval:
+                throw LaunchAtLoginError.requiresApproval
+            default:
+                break
+            }
+
+            do {
                 try service.register()
+            } catch {
+                if service.status == .requiresApproval {
+                    throw LaunchAtLoginError.requiresApproval
+                }
+                throw error
             }
         } else {
             // Fallback for older macOS (though we target 13.0+)
@@ -44,6 +58,14 @@ public class LaunchAtLoginService {
         return false
     }
 
+    /// Indicates whether macOS requires the user to approve the login item in Settings
+    public func requiresUserApproval() -> Bool {
+        if #available(macOS 13.0, *) {
+            return SMAppService.mainApp.status == .requiresApproval
+        }
+        return false
+    }
+
     /// Current status of the launch item
     public var status: String {
         if #available(macOS 13.0, *) {
@@ -68,6 +90,7 @@ public enum LaunchAtLoginError: Error, LocalizedError {
     case unsupportedOS
     case registrationFailed
     case unregistrationFailed
+    case requiresApproval
 
     public var errorDescription: String? {
         switch self {
@@ -77,6 +100,8 @@ public enum LaunchAtLoginError: Error, LocalizedError {
             return "Failed to enable Launch at Login"
         case .unregistrationFailed:
             return "Failed to disable Launch at Login"
+        case .requiresApproval:
+            return "macOS needs your approval in System Settings → General → Login Items → Allow ContextScribe under \"Allow in Background\"."
         }
     }
 }

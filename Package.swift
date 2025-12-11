@@ -23,6 +23,7 @@ let package = Package(
                 "ContextScribe.entitlements"
             ],
             resources: [
+                .process("Assets.xcassets"),
                 .process("Resources")
             ]
         ),

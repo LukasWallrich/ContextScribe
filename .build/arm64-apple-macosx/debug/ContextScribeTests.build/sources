@@ -1,5 +1,8 @@
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/APIIntegrationTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioEngineServiceTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift
+/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift
 /Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift

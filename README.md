@@ -13,7 +13,7 @@
 
 ## Overview
 
-ContextScribe is a menu bar application that transforms your voice into perfectly formatted text. Press and hold Fn, speak naturally, release—and watch your words appear with context-aware refinement powered by AI.
+ContextScribe is a menu bar application that transforms your voice into perfectly formatted text. Hold Fn to talk (or double-tap Fn to latch recording on), speak naturally, release or double-tap again—and watch your words appear with context-aware refinement powered by AI.
 
 ### Key Features
 
@@ -22,7 +22,7 @@ ContextScribe is a menu bar application that transforms your voice into perfectl
 - **Context-Aware Refinement** - GPT-5-nano with clipboard & window awareness
 - **Profile Detection** - Auto-formats for Email, Code, Chat, or Standard contexts
 - **Atomic Paste** - Clipboard backup/restore ensures no data loss
-- **Secure** - Keychain API key storage, password field protection
+- **Secure** - Keychain API key storage
 - **Lightweight** - Menu bar only (no dock icon), minimal resource usage
 
 ---
@@ -89,9 +89,10 @@ Your key is stored securely in macOS Keychain.
 
 ### 3. Start Dictating!
 
-- **Press and hold Fn key** to start recording
+- **Hold Fn** to start recording, release to stop
+- **Or double-tap Fn** to toggle recording on/off without holding
 - Speak naturally (HUD shows "Listening...")
-- **Release Fn** or wait 2 seconds of silence
+- **Release Fn**, double-tap again, or wait 2 seconds of silence
 - Watch text appear in focused application
 
 ---
@@ -103,11 +104,12 @@ Your key is stored securely in macOS Keychain.
 **Fn Key** (default, cannot be changed in v0.1)
 - Press & hold: Start recording
 - Release: Stop recording & process
+- Double-tap: Toggle recording on/off
 
 ### Menu Bar
 
 Click the microphone icon to access:
-- **Start Dictation** - Manual trigger (or use Fn key)
+- **Start Dictation** - Manual trigger (or use Fn key: hold or double-tap)
 - **Settings** - Configure all options
 - **Quit ContextScribe** - Exit app
 
@@ -116,8 +118,6 @@ Click the microphone icon to access:
 #### 1. Dictation
 - **Language** - Transcription language (EN, ES, FR, DE, JA, ZH, etc.)
 - **Microphone Source** - Select input device
-- **Sound Feedback** - Chimes on start/stop *(Coming in v0.2)*
-- **Smart Punctuation** - Enhanced punctuation *(Coming in v0.2)*
 
 #### 2. Account & API
 - **API Key** - OpenAI key (stored in Keychain)
@@ -134,11 +134,11 @@ Click the microphone icon to access:
 - **Allowed Data Sources** - Choose what context to gather
   - Active App Name
   - Window Title
-  - Clipboard Content (last 2000 chars)
+  - Clipboard Content (adjustable, default 5000 chars)
 
 #### 4. General
 - **Launch at Login** - Start automatically on login
-- **Global Hotkey** - Fn (fixed in v0.1)
+- **Global Hotkey** - Fn (hold to record, double-tap to toggle)
 - **Floating HUD** - Show/hide status overlay
 - **Reset Settings** - Restore defaults
 
@@ -270,7 +270,7 @@ ContextScribe does **NOT** collect or transmit any telemetry, analytics, or usag
 ## FAQ
 
 **Q: Why Fn key? Can I change it?**
-A: Fn is ergonomic (thumb press) and rarely used for dictation-length holds. Custom hotkeys coming in v0.2.
+A: Fn is ergonomic (thumb press) and rarely used for dictation-length holds. Custom hotkeys coming in v0.2, and you can now double-tap Fn to latch recording without holding.
 
 **Q: Does it work offline?**
 A: No, v0.1 requires internet for OpenAI API. Offline mode planned for v0.3.

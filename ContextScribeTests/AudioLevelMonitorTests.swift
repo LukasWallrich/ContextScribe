@@ -7,9 +7,12 @@ final class AudioLevelMonitorTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
+        // Use shorter timeouts for testing to avoid slow tests
         monitor = AudioLevelMonitor(
-            silenceThreshold: -45.0,
-            silenceDurationLimit: 2.0,
+            voiceThreshold: -40.0,
+            voiceDetectionDuration: 0.3,
+            inactivityPromptDelay: 1.5,      // Reduced from 30s for testing
+            inactivityTimeoutDelay: 2.5,     // Reduced from 40s for testing
             safetyTimeout: 10.0
         )
     }
@@ -76,40 +79,71 @@ final class AudioLevelMonitorTests: XCTestCase {
         XCTAssertEqual(monitor.currentLevel, -40.0)
     }
 
-    // MARK: - Silence Detection Tests
+    // MARK: - Voice Detection Tests
 
-    func testSilenceDetection() {
-        let expectation = XCTestExpectation(description: "Silence detected")
+    func testVoiceDetection() {
+        let expectation = XCTestExpectation(description: "Voice detected")
 
-        monitor.onSilenceDetected = {
+        monitor.onVoiceDetected = {
+            expectation.fulfill()
+        }
+
+        monitor.startMonitoring()
+        // Update with level above threshold for voice detection duration (0.3s)
+        monitor.updateLevel(-30.0) // Above -40 threshold
+
+        // Wait for voice detection duration (0.3s) plus buffer
+        wait(for: [expectation], timeout: 1.0)
+    }
+
+    // MARK: - Inactivity Detection Tests
+
+    func testInactivityPrompt() {
+        let expectation = XCTestExpectation(description: "Inactivity prompt triggered")
+
+        monitor.onInactivityPrompt = {
             expectation.fulfill()
         }
 
         monitor.startMonitoring()
         monitor.updateLevel(-50.0) // Below threshold
 
-        // Wait for silence duration limit (2s) plus buffer
-        wait(for: [expectation], timeout: 3.0)
+        // Wait for inactivity prompt delay (1.5s in test config) plus buffer
+        wait(for: [expectation], timeout: 2.5)
     }
 
-    func testNoSilenceWhenAboveThreshold() {
-        var silenceDetected = false
+    func testInactivityTimeout() {
+        let expectation = XCTestExpectation(description: "Inactivity timeout triggered")
 
-        monitor.onSilenceDetected = {
-            silenceDetected = true
+        monitor.onInactivityTimeout = {
+            expectation.fulfill()
+        }
+
+        monitor.startMonitoring()
+        monitor.updateLevel(-50.0) // Below threshold
+
+        // Wait for inactivity timeout (2.5s in test config) plus buffer
+        wait(for: [expectation], timeout: 4.0)
+    }
+
+    func testNoTimeoutWhenAboveThreshold() {
+        var timeoutTriggered = false
+
+        monitor.onInactivityTimeout = {
+            timeoutTriggered = true
         }
 
         monitor.startMonitoring()
         monitor.updateLevel(-30.0) // Above threshold
 
-        // Wait and verify silence was not detected
+        // Wait longer than inactivity timeout and verify it was not triggered
         let expectation = XCTestExpectation(description: "Wait period")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
             expectation.fulfill()
         }
 
-        wait(for: [expectation], timeout: 3.0)
-        XCTAssertFalse(silenceDetected)
+        wait(for: [expectation], timeout: 4.0)
+        XCTAssertFalse(timeoutTriggered)
     }
 
     // MARK: - Safety Timeout Tests
@@ -147,27 +181,39 @@ final class AudioLevelMonitorTests: XCTestCase {
     // MARK: - Silence State Tests
 
     func testIsInSilence() {
-        monitor.startMonitoring()
-        monitor.updateLevel(-50.0)
+        // Use a monitor with longer timeout so we can test isInSilence before auto-stop
+        let testMonitor = AudioLevelMonitor(
+            voiceThreshold: -40.0,
+            voiceDetectionDuration: 0.3,
+            inactivityPromptDelay: 1.0,      // Short prompt delay for quick test
+            inactivityTimeoutDelay: 10.0,    // Long timeout so monitor doesn't auto-stop
+            safetyTimeout: 30.0
+        )
+        defer { testMonitor.stopMonitoring() }
 
-        XCTAssertFalse(monitor.isInSilence()) // Not enough time has passed
+        testMonitor.startMonitoring()
+        testMonitor.updateLevel(-50.0) // Below threshold
 
-        // Wait for silence duration
-        let expectation = XCTestExpectation(description: "Wait for silence")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+        XCTAssertFalse(testMonitor.isInSilence()) // Not enough time has passed
+
+        // Wait for inactivity prompt duration (1.0s) plus buffer
+        let expectation = XCTestExpectation(description: "Wait for inactivity prompt threshold")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             expectation.fulfill()
         }
 
-        wait(for: [expectation], timeout: 3.0)
-        XCTAssertTrue(monitor.isInSilence())
+        wait(for: [expectation], timeout: 2.5)
+        XCTAssertTrue(testMonitor.isInSilence())
     }
 
     // MARK: - Edge Cases
 
     func testZeroTimeout() {
         let noTimeoutMonitor = AudioLevelMonitor(
-            silenceThreshold: -45.0,
-            silenceDurationLimit: 2.0,
+            voiceThreshold: -40.0,
+            voiceDetectionDuration: 0.3,
+            inactivityPromptDelay: 30.0,
+            inactivityTimeoutDelay: 40.0,
             safetyTimeout: 0 // No timeout
         )
 

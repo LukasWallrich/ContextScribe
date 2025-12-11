@@ -6,7 +6,11 @@
 	<dict>
 		<key>Resources/AppIcon.icns</key>
 		<data>
-		qd4bnbzEfu+T+jpiRxaEpglRLsI=
+		yfT2oB9amGQOwIzGHHo4v/5POyI=
+		</data>
+		<key>Resources/MenuBarIcon.png</key>
+		<data>
+		LNIvnxkEnOI9WU4kKR6/Z2+dZZs=
 		</data>
 	</dict>
 	<key>files2</key>
@@ -15,7 +19,14 @@
 		<dict>
 			<key>hash2</key>
 			<data>
-			VTs9B5an5iaj1JmxpBD7H0gnxrLp6z9GkimqAe5IwA0=
+			7lMwOkS0vyoSIh+XjqPzTlSdc9Ep8tVdSG+A4Fjl9C4=
+			</data>
+		</dict>
+		<key>Resources/MenuBarIcon.png</key>
+		<dict>
+			<key>hash2</key>
+			<data>
+			zGvb1VOBgF+oI9+1/OftkgYPMUHJnRIzQW/vSbExnE0=
 			</data>
 		</dict>
 	</dict>

@@ -2,6 +2,13 @@
   "": {
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/master.swiftdeps"
   },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/APIIntegrationTests.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/APIIntegrationTests.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/APIIntegrationTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/APIIntegrationTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/APIIntegrationTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/APIIntegrationTests.dia"
+  },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AppConfigTests.d",
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AppConfigTests.swift.o",
@@ -9,12 +16,26 @@
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AppConfigTests.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AppConfigTests.dia"
   },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioEngineServiceTests.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioEngineServiceTests.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioEngineServiceTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioEngineServiceTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioEngineServiceTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioEngineServiceTests.dia"
+  },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioLevelMonitorTests.d",
     "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioLevelMonitorTests.swift.o",
     "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioLevelMonitorTests~partial.swiftmodule",
     "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioLevelMonitorTests.swiftdeps",
     "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioLevelMonitorTests.dia"
+  },
+  "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift": {
+    "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/CircularAudioBufferTests.d",
+    "object": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/CircularAudioBufferTests.swift.o",
+    "swiftmodule": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/CircularAudioBufferTests~partial.swiftmodule",
+    "swift-dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/CircularAudioBufferTests.swiftdeps",
+    "diagnostics": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/CircularAudioBufferTests.dia"
   },
   "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift": {
     "dependencies": "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribeTests.build/ContextDataTests.d",

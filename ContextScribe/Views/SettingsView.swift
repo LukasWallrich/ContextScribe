@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 struct SettingsView: View {
     @EnvironmentObject var appState: AppState
@@ -12,6 +13,7 @@ struct SettingsView: View {
 
     enum SettingsTab: String, CaseIterable, Identifiable {
         case dictation = "Dictation"
+        case modes = "Modes"
         case account = "Account & API"
         case context = "Context & Privacy"
         case general = "General"
@@ -22,6 +24,7 @@ struct SettingsView: View {
         var icon: String {
             switch self {
             case .dictation: return "mic.fill"
+            case .modes: return "list.bullet.rectangle"
             case .account: return "key.fill"
             case .context: return "wand.and.stars"
             case .general: return "gearshape.fill"
@@ -32,6 +35,7 @@ struct SettingsView: View {
         var iconColor: Color {
             switch self {
             case .dictation: return .blue
+            case .modes: return .green
             case .account: return .gray
             case .context: return .purple
             case .general: return .gray
@@ -74,6 +78,30 @@ struct SettingsView: View {
             // Detail view
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    PermissionsHeaderView(
+                        microphoneStatus: appState.microphonePermissionStatus,
+                        accessibilityStatus: appState.accessibilityPermissionStatus,
+                        onRequestMicrophone: {
+                            Task {
+                                await appState.requestMicrophonePermission()
+                                appState.refreshPermissions()
+                            }
+                        },
+                        onRequestAccessibility: {
+                            appState.requestAccessibilityPermission()
+                            // Accessibility permission updates after the user responds in System Settings
+                            Task {
+                                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                                await MainActor.run {
+                                    appState.refreshPermissions()
+                                }
+                            }
+                        },
+                        onRefreshStatuses: {
+                            appState.refreshPermissions()
+                        }
+                    )
+
                     // Title
                     Text(selectedTab.rawValue)
                         .font(.largeTitle)
@@ -84,6 +112,8 @@ struct SettingsView: View {
                     switch selectedTab {
                     case .dictation:
                         DictationSettingsView()
+                    case .modes:
+                        ModesSettingsView()
                     case .account:
                         AccountSettingsView()
                     case .context:
@@ -98,6 +128,9 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .background(Color(NSColor.windowBackgroundColor))
+            .onAppear {
+                appState.refreshPermissions()
+            }
         }
         .frame(minWidth: 800, minHeight: 600)
     }
@@ -107,13 +140,14 @@ struct SettingsView: View {
 
 struct DictationSettingsView: View {
     @EnvironmentObject var appState: AppState
+    private let systemDefaultDeviceTag = "system-default"
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             // Transcription Language
             SettingRow(
                 title: "Transcription Language",
-                subtitle: "Used by the Whisper model (STT)"
+                subtitle: "Used by transcription and editing models"
             ) {
                 Picker("", selection: $appState.language) {
                     Text("English (US)").tag("en")
@@ -132,31 +166,44 @@ struct DictationSettingsView: View {
                 title: "Microphone Source",
                 subtitle: "Select input device"
             ) {
-                Picker("", selection: .constant("default")) {
-                    Text("MacBook Pro").tag("default")
-                    Text("Built-in Microphone").tag("built-in")
+                Picker("", selection: inputDeviceSelectionBinding) {
+                    Text(systemDefaultLabel).tag(systemDefaultDeviceTag)
+                    ForEach(appState.audioInputDevices) { device in
+                        Text(deviceLabel(for: device)).tag(device.id)
+                    }
                 }
-                .frame(width: 200)
+                .frame(width: 260)
+                .onAppear {
+                    appState.refreshAudioInputDevices()
+                }
             }
 
-            // Sound Feedback
-            SettingRow(
-                title: "Sound Feedback",
-                subtitle: "Play a chime when recording starts/stops"
-            ) {
-                Toggle("", isOn: $appState.playSounds)
-                    .labelsHidden()
-            }
-
-            // Smart Punctuation
-            SettingRow(
-                title: "Smart Punctuation",
-                subtitle: "Automatically infer commas and periods"
-            ) {
-                Toggle("", isOn: $appState.smartPunctuation)
-                    .labelsHidden()
-            }
         }
+    }
+
+    private var inputDeviceSelectionBinding: Binding<String> {
+        Binding(
+            get: { appState.selectedInputDeviceID ?? systemDefaultDeviceTag },
+            set: { newValue in
+                let selection = newValue == systemDefaultDeviceTag ? nil : newValue
+                if appState.selectedInputDeviceID != selection {
+                    appState.selectedInputDeviceID = selection
+                    appState.saveSettings()
+                }
+            }
+        )
+    }
+
+    private var systemDefaultLabel: String {
+        if let defaultID = appState.defaultInputDeviceID,
+           let defaultDevice = appState.audioInputDevices.first(where: { $0.id == defaultID }) {
+            return "System Default (\(defaultDevice.name))"
+        }
+        return "System Default"
+    }
+
+    private func deviceLabel(for device: AudioInputDevice) -> String {
+        device.isDefault ? "\(device.name) (Current Default)" : device.name
     }
 }
 
@@ -301,9 +348,6 @@ struct AccountSettingsView: View {
 
 struct ContextSettingsView: View {
     @EnvironmentObject var appState: AppState
-    @State private var allowAppName = true
-    @State private var allowWindowTitle = true
-    @State private var allowClipboard = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
@@ -324,6 +368,9 @@ struct ContextSettingsView: View {
 
                     Toggle("", isOn: $appState.contextEnabled)
                         .labelsHidden()
+                        .onChange(of: appState.contextEnabled) { _ in
+                            appState.saveSettings()
+                        }
                 }
                 .padding(20)
                 .background(Color.purple.opacity(0.08))
@@ -372,16 +419,80 @@ struct ContextSettingsView: View {
                     .font(.headline)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    Toggle(isOn: $allowAppName) {
+                    Toggle(isOn: allowAppNameBinding) {
                         Text("Active App Name (e.g., \"Mail\")")
                     }
 
-                    Toggle(isOn: $allowWindowTitle) {
+                    Toggle(isOn: allowWindowTitleBinding) {
                         Text("Window Title (e.g., \"Re: Invoice\")")
                     }
 
-                    Toggle(isOn: $allowClipboard) {
-                        Text("Clipboard Content (Last 2000 chars)")
+                    Toggle(isOn: allowClipboardBinding) {
+                        Text("Clipboard Content (Last \(appState.maxClipboardLength.formatted()) chars)")
+                    }
+                }
+            }
+
+            // Clipboard Settings
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Clipboard Settings")
+                    .font(.headline)
+
+                SettingRow(
+                    title: "Max Clipboard Characters",
+                    subtitle: "Limit how much of your clipboard is shared with the model for context."
+                ) {
+                    HStack(spacing: 12) {
+                        Stepper(
+                            value: Binding(
+                                get: { appState.maxClipboardLength },
+                                set: { newValue in
+                                    appState.maxClipboardLength = newValue
+                                    appState.saveSettings()
+                                }
+                            ),
+                            in: 0...20000,
+                            step: 500
+                        ) {
+                            Text("\(appState.maxClipboardLength.formatted()) chars")
+                                .font(.system(.body, design: .monospaced))
+                        }
+
+                        Button("Reset to Default") {
+                            appState.maxClipboardLength = AppConfig.Context.maxContextChars
+                            appState.saveSettings()
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+
+                SettingRow(
+                    title: "Clipboard Max Age",
+                    subtitle: "Ignore clipboard content that hasn't changed in this many minutes."
+                ) {
+                    HStack(spacing: 12) {
+                        Slider(
+                            value: Binding(
+                                get: { appState.clipboardMaxAge / 60.0 }, // Convert to minutes for display
+                                set: { newValue in
+                                    appState.clipboardMaxAge = newValue * 60.0 // Convert back to seconds
+                                    appState.saveSettings()
+                                }
+                            ),
+                            in: 1...60,
+                            step: 1
+                        )
+                        .frame(width: 200)
+
+                        Text(formatClipboardMaxAge(appState.clipboardMaxAge))
+                            .font(.system(.body, design: .monospaced))
+                            .frame(width: 80, alignment: .leading)
+
+                        Button("Reset to Default") {
+                            appState.clipboardMaxAge = 600.0
+                            appState.saveSettings()
+                        }
+                        .buttonStyle(.bordered)
                     }
                 }
             }
@@ -395,6 +506,44 @@ struct ContextSettingsView: View {
         let minutes = Int(seconds) / 60
         return "\(minutes) min"
     }
+
+    private func formatClipboardMaxAge(_ seconds: TimeInterval) -> String {
+        let minutes = Int(seconds) / 60
+        if minutes == 1 {
+            return "1 min"
+        }
+        return "\(minutes) min"
+    }
+
+    private var allowAppNameBinding: Binding<Bool> {
+        Binding(
+            get: { appState.allowAppName },
+            set: { newValue in
+                appState.allowAppName = newValue
+                appState.saveSettings()
+            }
+        )
+    }
+
+    private var allowWindowTitleBinding: Binding<Bool> {
+        Binding(
+            get: { appState.allowWindowTitle },
+            set: { newValue in
+                appState.allowWindowTitle = newValue
+                appState.saveSettings()
+            }
+        )
+    }
+
+    private var allowClipboardBinding: Binding<Bool> {
+        Binding(
+            get: { appState.allowClipboard },
+            set: { newValue in
+                appState.allowClipboard = newValue
+                appState.saveSettings()
+            }
+        )
+    }
 }
 
 // MARK: - General Settings
@@ -402,41 +551,54 @@ struct ContextSettingsView: View {
 struct GeneralSettingsView: View {
     @EnvironmentObject var appState: AppState
     @State private var showingResetAlert = false
+    @State private var launchAtLoginMessage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
             // Launch at Login
-            SettingRow(
-                title: "Launch at Login",
-                subtitle: "Start ContextScribe when you sign in"
-            ) {
-                Toggle("", isOn: Binding(
-                    get: { appState.launchAtLogin },
-                    set: { newValue in
-                        do {
-                            let service = LaunchAtLoginService.shared
-                            if newValue {
-                                try service.enable()
-                                appState.launchAtLogin = true
-                            } else {
-                                try service.disable()
-                                appState.launchAtLogin = false
+            VStack(alignment: .leading, spacing: 8) {
+                SettingRow(
+                    title: "Launch at Login",
+                    subtitle: "Start ContextScribe when you sign in"
+                ) {
+                    Toggle("", isOn: Binding(
+                        get: { appState.launchAtLogin },
+                        set: { newValue in
+                            do {
+                                let service = LaunchAtLoginService.shared
+                                if newValue {
+                                    try service.enable()
+                                    appState.launchAtLogin = true
+                                } else {
+                                    try service.disable()
+                                    appState.launchAtLogin = false
+                                }
+                                refreshLaunchAtLoginMessage()
+                            } catch {
+                                // Show error to user
+                                appState.lastError = error.localizedDescription
+                                launchAtLoginMessage = error.localizedDescription
+                                // Revert toggle if failed
+                                appState.launchAtLogin = !newValue
                             }
-                        } catch {
-                            // Show error to user
-                            appState.lastError = error.localizedDescription
-                            // Revert toggle if failed
-                            appState.launchAtLogin = !newValue
                         }
-                    }
-                ))
-                .labelsHidden()
+                    ))
+                    .labelsHidden()
+                }
+
+                if let message = launchAtLoginMessage {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             // Global Hotkey
             SettingRow(
                 title: "Global Hotkey",
-                subtitle: "Hold to record"
+                subtitle: "Hold or double-tap to record"
             ) {
                 HStack(spacing: 4) {
                     Image(systemName: "globe")
@@ -478,6 +640,9 @@ struct GeneralSettingsView: View {
                 Text("This will reset all settings to their default values. This action cannot be undone.")
             }
         }
+        .onAppear {
+            refreshLaunchAtLoginMessage()
+        }
     }
 
     private func resetSettings() {
@@ -485,12 +650,28 @@ struct GeneralSettingsView: View {
         appState.safetyTimeout = 300.0
         appState.language = "en"
         appState.refinementModel = "gpt-4o-mini"
-        appState.playSounds = true
-        appState.smartPunctuation = true
+        appState.maxClipboardLength = AppConfig.Context.maxContextChars
+        appState.clipboardMaxAge = 600.0
+        appState.allowAppName = true
+        appState.allowWindowTitle = true
+        appState.allowClipboard = true
         appState.showFloatingHUD = true
         appState.launchAtLogin = false
         appState.debuggingEnabled = false
+        appState.saveRecordingsToDownloads = false
+        appState.selectedInputDeviceID = nil
+        // Reset modes to defaults
+        appState.modeManager.modes = ModeConfiguration.defaultModes
+        appState.modeManager.saveModes()
         appState.saveSettings()
+    }
+
+    private func refreshLaunchAtLoginMessage() {
+        if LaunchAtLoginService.shared.requiresUserApproval() {
+            launchAtLoginMessage = LaunchAtLoginError.requiresApproval.errorDescription
+        } else {
+            launchAtLoginMessage = nil
+        }
     }
 }
 
@@ -529,6 +710,17 @@ struct DebuggingSettingsView: View {
 
             // Debug Logs
             if appState.debuggingEnabled {
+                SettingRow(
+                    title: "Keep recordings in Downloads",
+                    subtitle: "Copies each raw recording to Downloads/ContextScribe Recordings so you can inspect it later."
+                ) {
+                    Toggle("", isOn: $appState.saveRecordingsToDownloads)
+                        .labelsHidden()
+                        .onChange(of: appState.saveRecordingsToDownloads) { _ in
+                            appState.saveSettings()
+                        }
+                }
+
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Text("Debug Logs")
@@ -539,6 +731,12 @@ struct DebuggingSettingsView: View {
                         Text("\(appState.debugLogs.count) entries")
                             .font(.caption)
                             .foregroundColor(.secondary)
+
+                        Button("Copy Logs") {
+                            copyLogsToClipboard()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(appState.debugLogs.isEmpty)
 
                         Button("Clear Logs") {
                             appState.clearDebugLogs()
@@ -576,6 +774,32 @@ struct DebuggingSettingsView: View {
                     .cornerRadius(8)
             }
         }
+    }
+
+    private func copyLogsToClipboard() {
+        guard !appState.debugLogs.isEmpty else { return }
+        let formattedLogs = appState.debugLogs.map(formatLogForClipboard).joined(separator: "\n\n")
+
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(formattedLogs, forType: .string)
+    }
+
+    private func formatLogForClipboard(_ log: DebugLog) -> String {
+        var lines: [String] = []
+        var header = "[\(log.formattedTimestamp)] \(log.event)"
+
+        if let duration = log.formattedDuration {
+            header += " (\(duration))"
+        }
+
+        lines.append(header)
+
+        for (key, value) in log.details.sorted(by: { $0.key < $1.key }) {
+            lines.append("  \(key): \(value)")
+        }
+
+        return lines.joined(separator: "\n")
     }
 }
 
@@ -627,6 +851,143 @@ struct DebugLogEntryView: View {
 }
 
 // MARK: - Helper Views
+
+struct PermissionsHeaderView: View {
+    let microphoneStatus: PermissionStatus
+    let accessibilityStatus: PermissionStatus
+    let onRequestMicrophone: () -> Void
+    let onRequestAccessibility: () -> Void
+    let onRefreshStatuses: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Permissions")
+                    .font(.title3)
+                    .fontWeight(.semibold)
+
+                Spacer()
+
+                Button {
+                    onRefreshStatuses()
+                } label: {
+                    Label("Refresh status", systemImage: "arrow.clockwise")
+                        .font(.subheadline)
+                }
+                .buttonStyle(.borderless)
+            }
+
+            HStack(spacing: 12) {
+                PermissionStatusCard(
+                    title: "Microphone",
+                    description: "Required to capture your dictation audio.",
+                    status: microphoneStatus,
+                    action: onRequestMicrophone
+                )
+
+                PermissionStatusCard(
+                    title: "Accessibility",
+                    description: "Needed to read window titles and paste text for you.",
+                    status: accessibilityStatus,
+                    action: onRequestAccessibility
+                )
+            }
+        }
+        .padding(16)
+        .background(Color(NSColor.controlBackgroundColor))
+        .cornerRadius(10)
+    }
+}
+
+struct PermissionStatusCard: View {
+    let title: String
+    let description: String
+    let status: PermissionStatus
+    let action: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: status.iconName)
+                    .foregroundColor(status.accentColor)
+                Text(title)
+                    .font(.headline)
+
+                Spacer()
+
+                Text(status.labelText)
+                    .font(.caption)
+                    .foregroundColor(status.accentColor)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(status.accentColor.opacity(0.12))
+                    .cornerRadius(6)
+            }
+
+            Text(description)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+
+            if !status.isGranted {
+                Button(action: action) {
+                    Text(status.actionTitle)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color(NSColor.textBackgroundColor))
+        .cornerRadius(8)
+    }
+}
+
+private extension PermissionStatus {
+    var labelText: String {
+        switch self {
+        case .granted:
+            return "Granted"
+        case .notDetermined:
+            return "Not requested"
+        case .denied:
+            return "Not granted"
+        }
+    }
+
+    var accentColor: Color {
+        switch self {
+        case .granted:
+            return .green
+        case .notDetermined:
+            return .orange
+        case .denied:
+            return .red
+        }
+    }
+
+    var iconName: String {
+        switch self {
+        case .granted:
+            return "checkmark.shield.fill"
+        case .notDetermined:
+            return "questionmark.shield.fill"
+        case .denied:
+            return "exclamationmark.triangle.fill"
+        }
+    }
+
+    var actionTitle: String {
+        switch self {
+        case .granted:
+            return ""
+        case .notDetermined:
+            return "Request Access"
+        case .denied:
+            return "Request Again"
+        }
+    }
+}
 
 struct SettingRow<Content: View>: View {
     let title: String

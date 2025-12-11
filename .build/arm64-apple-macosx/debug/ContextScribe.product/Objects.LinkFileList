@@ -1,7 +1,13 @@
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/AccessibilityHelper.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/AnimatedMenuBarIcon.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/AppConfig.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/AudioEngineService.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/AudioFileWriter.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/AudioInputDeviceMonitor.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/AudioLevelMonitor.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/CircularAudioBuffer.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/ClipboardMonitorService.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/ContextData.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/ContextManagerService.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/ContextScribeApp.swift.o
@@ -12,6 +18,12 @@
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/InjectionService.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/KeychainService.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/LaunchAtLoginService.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/MenuBarIconGenerator.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/ModeConfiguration.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/ModesSettingsView.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/NotificationHelper.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/PermissionService.swift.o
+/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/RecentRecordingsManager.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/SettingsView.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/TranscriptionService.swift.o
 /Users/lukaswallrich/Documents/Coding/ContextScribe/.build/arm64-apple-macosx/debug/ContextScribe.build/resource_bundle_accessor.swift.o

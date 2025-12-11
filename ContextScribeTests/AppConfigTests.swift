@@ -12,7 +12,7 @@ final class AppConfigTests: XCTestCase {
     }
 
     func testContextSettings() {
-        XCTAssertEqual(AppConfig.Context.maxContextChars, 2000, "Max context characters should be 2000")
+        XCTAssertEqual(AppConfig.Context.maxContextChars, 5000, "Max context characters should be 5000")
     }
 
     func testAPISettings() {
@@ -43,7 +43,7 @@ final class AppConfigTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Instruction Detection"), "Prompt should include instruction detection rules")
         XCTAssertTrue(prompt.contains("Entity Repair"), "Prompt should include entity repair rules")
         XCTAssertTrue(prompt.contains("Content Safety"), "Prompt should include content safety rules")
-        XCTAssertTrue(prompt.contains("Profile Formatting"), "Prompt should include profile formatting rules")
+        XCTAssertTrue(prompt.contains("Style"), "Prompt should include profile formatting rules")
     }
 
     func testSystemPromptWithDifferentProfiles() {

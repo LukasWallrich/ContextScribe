@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import Carbon
 import Combine
+import UserNotifications
 
 @main
 struct ContextScribeApp: App {
@@ -24,13 +25,22 @@ struct ContextScribeApp: App {
     }
 }
 
-class AppDelegate: NSObject, NSApplicationDelegate {
+class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     var statusItem: NSStatusItem?
     var floatingHUD: FloatingHUDWindow?
     var coordinator: DictationCoordinator?
     var appState: AppState?
     var eventMonitor: Any?
     var settingsWindow: NSWindow?
+    var animatedMenuBarIcon: AnimatedMenuBarIcon?
+    private var fnKeyIsDown = false
+    private var fnPressTimestamp: TimeInterval = 0
+    private var fnLastTapTimestamp: TimeInterval?
+    private var fnTapResetWorkItem: DispatchWorkItem?
+    private var fnHoldStartWorkItem: DispatchWorkItem?
+    private var fnRecordingStartedByHold = false
+    private let fnTapMaxDuration: TimeInterval = 0.25
+    private let fnDoubleTapInterval: TimeInterval = 0.35
     private var cancellables = Set<AnyCancellable>()
     private var stateBindingsConfigured = false
     private var pendingAppState: AppState?
@@ -39,21 +49,44 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         // Hide dock icon (LSUIElement in Info.plist handles this)
         NSApp.setActivationPolicy(.accessory)
 
+        // Show notifications while app is in the foreground
+        UNUserNotificationCenter.current().delegate = self
+
         // Create coordinator
         coordinator = DictationCoordinator()
 
         // Create floating HUD
         floatingHUD = FloatingHUDWindow()
 
-        // Connect coordinator to HUD
+        // Connect HUD mode selection to coordinator
+        floatingHUD?.onModeSelected = { [weak self] modeName in
+            self?.coordinator?.setModeOverride(modeName: modeName)
+        }
+
+        // Connect coordinator to HUD and menu bar icon
         coordinator?.onHUDStateChange = { [weak self] state in
             Task { @MainActor in
-                guard let self = self,
-                      let appState = self.appState,
-                      appState.showFloatingHUD else {
-                    return
-                }
+                guard let self = self else { return }
+
+                // Update menu bar icon
+                self.updateMenuBarIcon(for: state)
+
+                // Update HUD if enabled
+                let appState = self.appState
+                guard appState?.showFloatingHUD ?? true else { return }
                 self.floatingHUD?.setState(state)
+
+                // Clear audio levels when HUD is hidden
+                if case .hidden = state {
+                    self.floatingHUD?.clearAudioLevels()
+                }
+            }
+        }
+
+        // Connect coordinator audio levels to HUD for waveform visualization
+        coordinator?.onAudioLevelUpdate = { [weak self] level in
+            Task { @MainActor in
+                self?.floatingHUD?.updateAudioLevel(level)
             }
         }
 
@@ -68,6 +101,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettings()
+        return true
+    }
+
     func injectAppState(_ state: AppState) {
         pendingAppState = state
         Task { @MainActor [weak self] in
@@ -80,10 +118,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
 
         if let button = statusItem?.button {
-            button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "ContextScribe")
+            button.image = MenuBarIconGenerator.createMenuBarIcon()
+            button.toolTip = "ContextScribe - Hold or double-tap Fn to dictate"
         }
 
+        // Initialize animated menu bar icon
+        animatedMenuBarIcon = AnimatedMenuBarIcon(statusItem: statusItem)
+
         setupMenu()
+
+        // Listen for recording changes and rebuild menu
+        RecentRecordingsManager.shared.onRecordingsChanged = { [weak self] _ in
+            DispatchQueue.main.async {
+                self?.setupMenu()
+            }
+        }
     }
 
     private func setupMenu() {
@@ -96,9 +145,32 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
         menu.addItem(NSMenuItem.separator())
 
+        // Recent Recordings section
+        let recentRecordings = RecentRecordingsManager.shared.recordings
+        if !recentRecordings.isEmpty {
+            // Add header with instruction
+            let headerItem = NSMenuItem(title: "Recent Recordings (click to copy)", action: nil, keyEquivalent: "")
+            headerItem.isEnabled = false
+            menu.addItem(headerItem)
+
+            // Add each recent recording
+            for recording in recentRecordings {
+                let menuItem = NSMenuItem(
+                    title: "  \(recording.preview)",
+                    action: #selector(copyRecentRecording(_:)),
+                    keyEquivalent: ""
+                )
+                menuItem.representedObject = recording.id
+                menuItem.toolTip = recording.text
+                menu.addItem(menuItem)
+            }
+
+            menu.addItem(NSMenuItem.separator())
+        }
+
         // Record action
         menu.addItem(NSMenuItem(
-            title: "Start Dictation (Hold Fn)",
+            title: "Start Dictation (Fn key)",
             action: #selector(startDictation),
             keyEquivalent: ""
         ))
@@ -122,6 +194,25 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         self.statusItem?.menu = menu
     }
 
+    private func updateMenuBarIcon(for state: FloatingHUDWindow.HUDState) {
+        switch state {
+        case .preBuffering:
+            animatedMenuBarIcon?.startPulsing(state: .preBuffering)
+        case .recording:
+            animatedMenuBarIcon?.startPulsing(state: .recording)
+        case .inactivityPrompt:
+            animatedMenuBarIcon?.startPulsing(state: .recordingPaused)
+        case .processing:
+            animatedMenuBarIcon?.setState(.processing)
+        case .success:
+            animatedMenuBarIcon?.flash(color: .green)
+        case .error:
+            animatedMenuBarIcon?.shake()
+        case .hidden:
+            animatedMenuBarIcon?.stopPulsing()
+        }
+    }
+
     private func setupGlobalHotkey() {
         // Monitor Fn key presses (flagsChanged events)
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
@@ -138,14 +229,79 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     private func handleFlagsChanged(_ event: NSEvent) {
         let fnKeyPressed = event.modifierFlags.contains(.function)
 
-        if fnKeyPressed && coordinator?.isRecording == false {
-            // Fn key pressed - start recording
-            Task { @MainActor in
-                await coordinator?.startRecording()
+        if fnKeyPressed && !fnKeyIsDown {
+            // Key down
+            fnKeyIsDown = true
+            fnPressTimestamp = event.timestamp
+            fnRecordingStartedByHold = false
+
+            // Schedule hold-to-record start after tap window to allow double-tap detection
+            fnHoldStartWorkItem?.cancel()
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self = self else { return }
+                guard self.fnKeyIsDown else { return }
+                guard self.coordinator?.isRecording == false else { return }
+
+                self.fnRecordingStartedByHold = true
+                Task { @MainActor in
+                    await self.coordinator?.startRecording()
+                }
             }
-        } else if !fnKeyPressed && coordinator?.isRecording == true {
-            // Fn key released - stop recording
-            coordinator?.stopRecording()
+            fnHoldStartWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + fnTapMaxDuration, execute: workItem)
+
+        } else if !fnKeyPressed && fnKeyIsDown {
+            // Key up
+            fnKeyIsDown = false
+            fnHoldStartWorkItem?.cancel()
+
+            let pressDuration = event.timestamp - fnPressTimestamp
+
+            if fnRecordingStartedByHold {
+                coordinator?.stopRecording()
+                fnRecordingStartedByHold = false
+                return
+            }
+
+            // Treat as tap if released quickly
+            if pressDuration <= fnTapMaxDuration {
+                handleFnTap(at: event.timestamp)
+            } else if coordinator?.isRecording == true {
+                // Allow long press to stop if recording is already active
+                coordinator?.stopRecording()
+            }
+        }
+    }
+
+    private func handleFnTap(at timestamp: TimeInterval) {
+        if let lastTap = fnLastTapTimestamp, timestamp - lastTap <= fnDoubleTapInterval {
+            fnLastTapTimestamp = nil
+            fnTapResetWorkItem?.cancel()
+            toggleRecording()
+        } else {
+            fnLastTapTimestamp = timestamp
+
+            fnTapResetWorkItem?.cancel()
+            let resetItem = DispatchWorkItem { [weak self] in
+                guard let self = self else { return }
+                if self.fnLastTapTimestamp == timestamp {
+                    self.fnLastTapTimestamp = nil
+                }
+            }
+            fnTapResetWorkItem = resetItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + fnDoubleTapInterval, execute: resetItem)
+        }
+    }
+
+    private func toggleRecording() {
+        guard let coordinator = coordinator else { return }
+
+        if coordinator.isRecording {
+            coordinator.stopRecording()
+        } else {
+            Task { @MainActor in
+                await coordinator.startRecording()
+            }
         }
     }
 
@@ -155,7 +311,20 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc func copyRecentRecording(_ sender: NSMenuItem) {
+        guard let recordingID = sender.representedObject as? UUID else { return }
+
+        if RecentRecordingsManager.shared.copyToClipboard(recordingID) {
+            // Show brief success notification
+            NotificationHelper.showNotification(
+                body: "Recording copied to clipboard"
+            )
+        }
+    }
+
     @objc func openSettings() {
+        // Show in Dock and Command-Tab while settings window is open
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
         // If settings window already exists, just bring it to front
@@ -189,6 +358,8 @@ class AppDelegate: NSObject, NSApplicationDelegate {
             queue: .main
         ) { [weak self] _ in
             self?.settingsWindow = nil
+            // Return to menu bar only mode (hide from Dock and Command-Tab)
+            NSApp.setActivationPolicy(.accessory)
         }
 
         window.makeKeyAndOrderFront(nil)
@@ -224,6 +395,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         coordinator.language = state.language
         coordinator.safetyTimeout = state.safetyTimeout
         coordinator.refinementModel = state.refinementModel
+        coordinator.maxClipboardLength = state.maxClipboardLength
+        coordinator.clipboardMaxAge = state.clipboardMaxAge
+        coordinator.clipboardMonitor = state.clipboardMonitor
+        coordinator.allowedContextSources = state.allowedContextSources
+        coordinator.modeManager = state.modeManager
+        coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
         coordinator.logHandler = { [weak state] log in
             state?.addDebugLog(log)
         }
@@ -251,8 +428,21 @@ class AppDelegate: NSObject, NSApplicationDelegate {
                 self.coordinator?.language = state.language
                 self.coordinator?.safetyTimeout = state.safetyTimeout
                 self.coordinator?.refinementModel = state.refinementModel
+                self.coordinator?.maxClipboardLength = state.maxClipboardLength
+                self.coordinator?.clipboardMaxAge = state.clipboardMaxAge
+                self.coordinator?.allowedContextSources = state.allowedContextSources
+                self.coordinator?.saveRecordingsToDownloads = state.saveRecordingsToDownloads
             }
         }.store(in: &cancellables)
+    }
+
+    // Allow banner + sound even when app is frontmost
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
     }
 }
 
@@ -266,12 +456,31 @@ class AppState: ObservableObject {
     @Published var safetyTimeout: Double = 300.0
     @Published var language = "en"
     @Published var refinementModel = "gpt-4o-mini"
-    @Published var playSounds = true
-    @Published var smartPunctuation = true
+    @Published var maxClipboardLength = AppConfig.Context.maxContextChars
+    @Published var clipboardMaxAge: TimeInterval = 600.0 // 10 minutes default
+    @Published var allowAppName = true
+    @Published var allowWindowTitle = true
+    @Published var allowClipboard = true
     @Published var showFloatingHUD = true
     @Published var launchAtLogin = false
-    @Published var debuggingEnabled = false
+    @Published var debuggingEnabled = false {
+        didSet {
+            if !debuggingEnabled {
+                clearDebugLogs()
+                saveRecordingsToDownloads = false
+            }
+        }
+    }
+    @Published var saveRecordingsToDownloads = false
     @Published var debugLogs: [DebugLog] = []
+    @Published var audioInputDevices: [AudioInputDevice] = []
+    @Published var selectedInputDeviceID: String?
+    @Published var defaultInputDeviceID: String?
+    @Published var microphonePermissionStatus: PermissionStatus = .notDetermined
+    @Published var accessibilityPermissionStatus: PermissionStatus = .denied
+
+    // Mode management
+    @Published var modeManager = ModeManager()
 
     // Usage stats
     @Published var audioProcessedSeconds: Int = 0 {
@@ -284,10 +493,39 @@ class AppState: ObservableObject {
             UserDefaults.standard.set(requestCount, forKey: "requestCount")
         }
     }
+    @Published var maxRecentRecordings: Int = 3 {
+        didSet {
+            RecentRecordingsManager.shared.maxRecordings = maxRecentRecordings
+            UserDefaults.standard.set(maxRecentRecordings, forKey: "maxRecentRecordings")
+        }
+    }
+
+    var allowedContextSources: ContextSourcePreferences {
+        get {
+            ContextSourcePreferences(
+                allowAppAndBundle: allowAppName,
+                allowWindowTitle: allowWindowTitle,
+                allowClipboard: allowClipboard
+            )
+        }
+        set {
+            allowAppName = newValue.allowAppAndBundle
+            allowWindowTitle = newValue.allowWindowTitle
+            allowClipboard = newValue.allowClipboard
+        }
+    }
+
+    // Clipboard monitoring
+    let clipboardMonitor = ClipboardMonitorService()
 
     init() {
         // Load persisted settings
         loadSettings()
+        setupAudioInputMonitoring()
+        refreshPermissions()
+
+        // Start clipboard monitoring
+        clipboardMonitor.startMonitoring()
     }
 
     private func loadSettings() {
@@ -296,14 +534,23 @@ class AppState: ObservableObject {
         safetyTimeout = defaults.double(forKey: "safetyTimeout", default: 300.0)
         language = defaults.string(forKey: "language") ?? "en"
         refinementModel = defaults.string(forKey: "refinementModel") ?? "gpt-4o-mini"
-        playSounds = defaults.bool(forKey: "playSounds", default: true)
-        smartPunctuation = defaults.bool(forKey: "smartPunctuation", default: true)
+        maxClipboardLength = defaults.integer(forKey: "maxClipboardLength", default: AppConfig.Context.maxContextChars)
+        clipboardMaxAge = defaults.double(forKey: "clipboardMaxAge", default: 600.0)
+        allowAppName = defaults.bool(forKey: "allowAppName", default: true)
+        allowWindowTitle = defaults.bool(forKey: "allowWindowTitle", default: true)
+        allowClipboard = defaults.bool(forKey: "allowClipboard", default: true)
         showFloatingHUD = defaults.bool(forKey: "showFloatingHUD", default: true)
         debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: false)
+        saveRecordingsToDownloads = defaults.bool(forKey: "saveRecordingsToDownloads", default: false)
 
         // Load stats
         audioProcessedSeconds = defaults.integer(forKey: "audioProcessedSeconds")
         requestCount = defaults.integer(forKey: "requestCount")
+        selectedInputDeviceID = defaults.string(forKey: "selectedInputDeviceID")
+
+        // Load recent recordings settings
+        maxRecentRecordings = defaults.integer(forKey: "maxRecentRecordings", default: 3)
+        RecentRecordingsManager.shared.maxRecordings = maxRecentRecordings
     }
 
     func saveSettings() {
@@ -312,12 +559,22 @@ class AppState: ObservableObject {
         defaults.set(safetyTimeout, forKey: "safetyTimeout")
         defaults.set(language, forKey: "language")
         defaults.set(refinementModel, forKey: "refinementModel")
-        defaults.set(playSounds, forKey: "playSounds")
-        defaults.set(smartPunctuation, forKey: "smartPunctuation")
+        defaults.set(maxClipboardLength, forKey: "maxClipboardLength")
+        defaults.set(clipboardMaxAge, forKey: "clipboardMaxAge")
+        defaults.set(allowAppName, forKey: "allowAppName")
+        defaults.set(allowWindowTitle, forKey: "allowWindowTitle")
+        defaults.set(allowClipboard, forKey: "allowClipboard")
         defaults.set(showFloatingHUD, forKey: "showFloatingHUD")
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")
+        defaults.set(saveRecordingsToDownloads, forKey: "saveRecordingsToDownloads")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")
         defaults.set(requestCount, forKey: "requestCount")
+        defaults.set(maxRecentRecordings, forKey: "maxRecentRecordings")
+        if let selectedInputDeviceID {
+            defaults.set(selectedInputDeviceID, forKey: "selectedInputDeviceID")
+        } else {
+            defaults.removeObject(forKey: "selectedInputDeviceID")
+        }
     }
 
     nonisolated func addDebugLog(_ log: DebugLog) {
@@ -334,6 +591,48 @@ class AppState: ObservableObject {
     func clearDebugLogs() {
         debugLogs.removeAll()
     }
+
+    func refreshAudioInputDevices() {
+        audioInputMonitor.refresh()
+    }
+
+    // MARK: - Permission Handling
+
+    func refreshPermissions() {
+        microphonePermissionStatus = permissionService.microphoneStatus()
+        accessibilityPermissionStatus = permissionService.accessibilityStatus()
+    }
+
+    func requestMicrophonePermission() async {
+        microphonePermissionStatus = await permissionService.requestMicrophonePermission()
+    }
+
+    func requestAccessibilityPermission() {
+        accessibilityPermissionStatus = permissionService.requestAccessibilityPermission()
+    }
+
+    private func setupAudioInputMonitoring() {
+        audioInputMonitor.onChange = { [weak self] devices, defaultID in
+            guard let self = self else { return }
+            self.defaultInputDeviceID = defaultID
+            self.audioInputDevices = devices
+            self.ensureValidAudioSelection()
+        }
+        audioInputMonitor.refresh()
+    }
+
+    private func ensureValidAudioSelection() {
+        guard let selectedInputDeviceID else { return }
+
+        let deviceExists = audioInputDevices.contains { $0.id == selectedInputDeviceID }
+        if !deviceExists {
+            self.selectedInputDeviceID = nil
+            saveSettings()
+        }
+    }
+
+    private let audioInputMonitor = AudioInputDeviceMonitor()
+    private let permissionService = PermissionService()
 }
 
 // MARK: - UserDefaults Extension
@@ -350,5 +649,12 @@ extension UserDefaults {
             return defaultValue
         }
         return double(forKey: key)
+    }
+
+    func integer(forKey key: String, default defaultValue: Int) -> Int {
+        if object(forKey: key) == nil {
+            return defaultValue
+        }
+        return integer(forKey: key)
     }
 }

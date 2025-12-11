@@ -34,8 +34,7 @@ final class InjectionServiceTests: XCTestCase {
             windowTitle: "Test",
             appName: "Test",
             bundleID: "com.test",
-            profile: .standard,
-            isSecureField: false
+            profile: .standard
         )
 
         XCTAssertTrue(service.canInject(text: "Hello World", context: context))
@@ -47,48 +46,13 @@ final class InjectionServiceTests: XCTestCase {
             windowTitle: nil,
             appName: nil,
             bundleID: nil,
-            profile: .standard,
-            isSecureField: false
+            profile: .standard
         )
 
         XCTAssertFalse(service.canInject(text: "", context: context))
     }
 
-    func testCannotInjectIntoSecureField() {
-        let secureContext = ContextData(
-            clipboardText: nil,
-            windowTitle: "Login",
-            appName: "App",
-            bundleID: "com.app",
-            profile: .standard,
-            isSecureField: true
-        )
-
-        XCTAssertFalse(service.canInject(text: "password123", context: secureContext))
-    }
-
     // MARK: - Injection Tests
-
-    func testInjectTextBlockedBySecureField() {
-        let secureContext = ContextData(
-            clipboardText: nil,
-            windowTitle: "Login",
-            appName: "App",
-            bundleID: "com.app",
-            profile: .standard,
-            isSecureField: true
-        )
-
-        XCTAssertThrowsError(try service.injectText("test", context: secureContext)) { error in
-            XCTAssertTrue(error is InjectionService.InjectionError)
-            if let injectionError = error as? InjectionService.InjectionError,
-               case .secureFieldBlocked = injectionError {
-                // Expected error
-            } else {
-                XCTFail("Wrong error type")
-            }
-        }
-    }
 
     func testInjectTextSuccess() throws {
         let context = ContextData(
@@ -96,8 +60,7 @@ final class InjectionServiceTests: XCTestCase {
             windowTitle: "Test",
             appName: "Test",
             bundleID: "com.test",
-            profile: .standard,
-            isSecureField: false
+            profile: .standard
         )
 
         let textToInject = "Injected text"
@@ -129,8 +92,7 @@ final class InjectionServiceTests: XCTestCase {
             windowTitle: "Test",
             appName: "Test",
             bundleID: "com.test",
-            profile: .standard,
-            isSecureField: false
+            profile: .standard
         )
 
         let longText = String(repeating: "Lorem ipsum dolor sit amet. ", count: 100)
@@ -144,8 +106,7 @@ final class InjectionServiceTests: XCTestCase {
             windowTitle: "Test",
             appName: "Test",
             bundleID: "com.test",
-            profile: .standard,
-            isSecureField: false
+            profile: .standard
         )
 
         let unicodeText = "Hello 世界 🌍 Привет"
@@ -159,8 +120,7 @@ final class InjectionServiceTests: XCTestCase {
             windowTitle: "Test",
             appName: "Test",
             bundleID: "com.test",
-            profile: .code,
-            isSecureField: false
+            profile: .code
         )
 
         let codeText = "let x = \"test\"; // Comment\nreturn x;"
@@ -179,8 +139,7 @@ final class InjectionServiceTests: XCTestCase {
                 windowTitle: "Test",
                 appName: "Test",
                 bundleID: "com.test",
-                profile: profile,
-                isSecureField: false
+                profile: profile
             )
 
             XCTAssertNoThrow(try service.injectText("Test text", context: context))

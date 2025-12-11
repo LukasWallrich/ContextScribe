@@ -1,7 +1,6 @@
 import Foundation
 import AppKit
 import Carbon
-import UserNotifications
 
 /// Service for injecting refined text into the active application using atomic paste
 public final class InjectionService {
@@ -9,14 +8,11 @@ public final class InjectionService {
     // MARK: - Errors
 
     public enum InjectionError: LocalizedError {
-        case secureFieldBlocked
         case clipboardBackupFailed
         case pasteSimulationFailed
 
         public var errorDescription: String? {
             switch self {
-            case .secureFieldBlocked:
-                return "Cannot dictate into secure fields (password fields)"
             case .clipboardBackupFailed:
                 return "Failed to backup clipboard"
             case .pasteSimulationFailed:
@@ -42,14 +38,9 @@ public final class InjectionService {
     /// Injects refined text into the active application
     /// - Parameters:
     ///   - text: Text to inject
-    ///   - context: Context data (used to check for secure fields)
+    ///   - context: Context data
     /// - Throws: InjectionError if injection fails
     public func injectText(_ text: String, context: ContextData) throws {
-        // Block injection into secure fields
-        guard !context.isSecureField else {
-            throw InjectionError.secureFieldBlocked
-        }
-
         // Backup current clipboard
         let pasteboard = NSPasteboard.general
         let originalClipboard = pasteboard.string(forType: .string)
@@ -116,32 +107,7 @@ public final class InjectionService {
     /// Shows a notification when injection is blocked
     /// - Parameter reason: Reason for blocking
     public func showBlockedNotification(reason: String) {
-        let content = UNMutableNotificationContent()
-        content.title = "ContextScribe"
-        content.body = reason
-        content.sound = .default
-
-        let request = UNNotificationRequest(
-            identifier: UUID().uuidString,
-            content: content,
-            trigger: nil
-        )
-
-        let center = UNUserNotificationCenter.current()
-        center.getNotificationSettings { settings in
-            switch settings.authorizationStatus {
-            case .authorized, .provisional:
-                center.add(request, withCompletionHandler: nil)
-            case .notDetermined:
-                center.requestAuthorization(options: [.alert, .sound]) { granted, _ in
-                    if granted {
-                        center.add(request, withCompletionHandler: nil)
-                    }
-                }
-            default:
-                break
-            }
-        }
+        NotificationHelper.showNotification(body: reason)
     }
 
     /// Validates that text can be injected
@@ -152,11 +118,6 @@ public final class InjectionService {
     public func canInject(text: String, context: ContextData) -> Bool {
         // Don't inject empty text
         guard !text.isEmpty else {
-            return false
-        }
-
-        // Don't inject into secure fields
-        guard !context.isSecureField else {
             return false
         }
 

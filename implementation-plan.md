@@ -51,7 +51,7 @@ ContextScribe/
 ```swift
 struct AppConfig {
     static let safetyTimeoutSeconds: Double = 300.0  // 5 min default
-    static let maxContextChars: Int = 2000
+    static let maxContextChars: Int = 5000
     static let silenceThreshold: Float = -45.0       // dB
     static let silenceDuration: Double = 2.0         // seconds
     static let keychainServiceName = "com.contextscribe.apikey"
@@ -114,7 +114,7 @@ struct AppConfig {
 
 ### 5.2 Context Gathering (when toggle ON)
 1. **Clipboard:** `NSPasteboard.general.string(forType: .string)`
-   - Truncate to last 2000 chars if exceeds limit
+   - Truncate to last 5000 chars if exceeds limit
 2. **Window Title:** Use Accessibility API (AXUIElement)
 3. **Secure Field Detection:**
    - Check focused element's AXRole/AXSubrole
@@ -296,9 +296,6 @@ func injectText(_ text: String, context: ContextData) throws {
    - Slider: 1 min to "No Limit"
    - Display current value
 
-5. **Audio**
-   - Toggle: "Play sound on start/stop"
-
 ---
 
 ## Phase 11: Integration & State Management
@@ -312,7 +309,6 @@ class AppState: ObservableObject {
     @Published var contextEnabled = true
     @Published var safetyTimeout = 300.0
     @Published var language = "en"
-    @Published var playSounds = true
 }
 ```
 

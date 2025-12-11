@@ -17,10 +17,6 @@ public struct ContextData: Codable, Equatable {
     /// Detected dictation profile based on the active application
     public let profile: DictationProfile
 
-    /// Whether the focused UI element is a secure text field (password, etc.)
-    /// If true, dictation should be blocked for security
-    public let isSecureField: Bool
-
     /// Timestamp when context was gathered
     public let timestamp: Date
 
@@ -30,7 +26,6 @@ public struct ContextData: Codable, Equatable {
         appName: String? = nil,
         bundleID: String? = nil,
         profile: DictationProfile = .standard,
-        isSecureField: Bool = false,
         timestamp: Date = Date()
     ) {
         self.clipboardText = clipboardText
@@ -38,7 +33,6 @@ public struct ContextData: Codable, Equatable {
         self.appName = appName
         self.bundleID = bundleID
         self.profile = profile
-        self.isSecureField = isSecureField
         self.timestamp = timestamp
     }
 
@@ -49,8 +43,7 @@ public struct ContextData: Codable, Equatable {
             windowTitle: nil,
             appName: nil,
             bundleID: nil,
-            profile: .standard,
-            isSecureField: false
+            profile: .standard
         )
     }
 
@@ -73,6 +66,17 @@ public struct ContextData: Codable, Equatable {
     /// - Parameter maxLength: Maximum number of characters to retain
     /// - Returns: New ContextData with truncated clipboard text
     public func truncatingClipboard(to maxLength: Int) -> ContextData {
+        guard maxLength > 0 else {
+            return ContextData(
+                clipboardText: nil,
+                windowTitle: windowTitle,
+                appName: appName,
+                bundleID: bundleID,
+                profile: profile,
+                timestamp: timestamp
+            )
+        }
+
         guard let clipboard = clipboardText, clipboard.count > maxLength else {
             return self
         }
@@ -86,7 +90,6 @@ public struct ContextData: Codable, Equatable {
             appName: appName,
             bundleID: bundleID,
             profile: profile,
-            isSecureField: isSecureField,
             timestamp: timestamp
         )
     }

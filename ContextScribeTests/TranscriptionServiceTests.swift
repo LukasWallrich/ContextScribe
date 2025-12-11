@@ -83,8 +83,7 @@ final class TranscriptionServiceTests: XCTestCase {
             windowTitle: "Test Window",
             appName: "Test App",
             bundleID: "com.test.app",
-            profile: .standard,
-            isSecureField: false
+            profile: .standard
         )
 
         do {
@@ -133,8 +132,7 @@ final class TranscriptionServiceTests: XCTestCase {
             windowTitle: "Email - Draft",
             appName: "Mail",
             bundleID: "com.apple.mail",
-            profile: .email,
-            isSecureField: false
+            profile: .email
         )
 
         let rawText = "hey can you send me the report for project feenix"

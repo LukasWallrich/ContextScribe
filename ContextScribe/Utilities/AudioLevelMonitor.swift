@@ -10,32 +10,45 @@ public final class AudioLevelMonitor: ObservableObject {
     @Published public private(set) var silenceDuration: TimeInterval = 0
     @Published public private(set) var totalDuration: TimeInterval = 0
 
-    public var onSilenceDetected: (() -> Void)?
+    public var onVoiceDetected: (() -> Void)?
+    public var onInactivityPrompt: (() -> Void)?
+    public var onInactivityTimeout: (() -> Void)?
     public var onSafetyTimeout: (() -> Void)?
 
-    private let silenceThreshold: Float
-    private let silenceDurationLimit: TimeInterval
+    private let voiceThreshold: Float
+    private let voiceDetectionDuration: TimeInterval
+    private let inactivityPromptDuration: TimeInterval
+    private let inactivityTimeoutDuration: TimeInterval
     private let safetyTimeout: TimeInterval
 
     private var timer: Timer?
-    private var lastSoundTime: Date?
+    private var lastVoiceTime: Date?
+    private var lastBelowThresholdTime: Date?
     private var monitoringStartTime: Date?
+    private var voiceDetectionStartTime: Date?
+    private var inactivityPromptShown = false
     private var isBelowThreshold = false
 
     // MARK: - Initialization
 
-    /// Creates a new audio level monitor
+    /// Creates a new audio level monitor with VAD
     /// - Parameters:
-    ///   - silenceThreshold: dB level below which is considered silence (default: -45dB)
-    ///   - silenceDurationLimit: Duration of silence before triggering stop (default: 2s)
+    ///   - voiceThreshold: dB level above which is considered voice activity (default: -40dB)
+    ///   - voiceDetectionDuration: Duration of sustained audio to trigger voice detection (default: 0.3s)
+    ///   - inactivityPromptDelay: Duration of silence before showing "still recording?" prompt (default: 30s)
+    ///   - inactivityTimeoutDelay: Duration of silence before auto-stopping (default: 40s)
     ///   - safetyTimeout: Maximum recording duration before auto-stop (default: 300s)
     public init(
-        silenceThreshold: Float = AppConfig.Audio.silenceThreshold,
-        silenceDurationLimit: TimeInterval = AppConfig.Audio.silenceDuration,
+        voiceThreshold: Float = AppConfig.Audio.voiceDetectionThreshold,
+        voiceDetectionDuration: TimeInterval = AppConfig.Audio.voiceDetectionDuration,
+        inactivityPromptDelay: TimeInterval = AppConfig.Audio.inactivityPromptDelay,
+        inactivityTimeoutDelay: TimeInterval = AppConfig.Audio.inactivityTimeoutDelay,
         safetyTimeout: TimeInterval = AppConfig.Audio.safetyTimeoutSeconds
     ) {
-        self.silenceThreshold = silenceThreshold
-        self.silenceDurationLimit = silenceDurationLimit
+        self.voiceThreshold = voiceThreshold
+        self.voiceDetectionDuration = voiceDetectionDuration
+        self.inactivityPromptDuration = inactivityPromptDelay
+        self.inactivityTimeoutDuration = inactivityTimeoutDelay
         self.safetyTimeout = safetyTimeout
     }
 
@@ -43,15 +56,19 @@ public final class AudioLevelMonitor: ObservableObject {
 
     /// Starts monitoring audio levels
     public func startMonitoring() {
-        lastSoundTime = Date()
+        lastVoiceTime = Date()
         monitoringStartTime = Date()
         silenceDuration = 0
         totalDuration = 0
         isBelowThreshold = false
+        inactivityPromptShown = false
 
-        // Start timer for monitoring
-        timer = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
+        // Use Timer with .common run loop mode so it fires during key events (e.g., Fn hold)
+        timer = Timer(timeInterval: 0.1, repeats: true, block: { [weak self] _ in
             self?.updateMonitoring()
+        })
+        if let timer = timer {
+            RunLoop.main.add(timer, forMode: .common)
         }
     }
 
@@ -59,7 +76,7 @@ public final class AudioLevelMonitor: ObservableObject {
     public func stopMonitoring() {
         timer?.invalidate()
         timer = nil
-        lastSoundTime = nil
+        lastVoiceTime = nil
         monitoringStartTime = nil
     }
 
@@ -68,15 +85,18 @@ public final class AudioLevelMonitor: ObservableObject {
     public func updateLevel(_ level: Float) {
         currentLevel = level
 
-        if level > silenceThreshold {
-            // Sound detected
-            lastSoundTime = Date()
+        if level > voiceThreshold {
+            // Audio above voice threshold
+            lastVoiceTime = Date()
+            voiceDetectionStartTime = voiceDetectionStartTime ?? Date()
             isBelowThreshold = false
-            silenceDuration = 0
+            inactivityPromptShown = false
         } else {
-            // Below threshold
+            // Below voice threshold
+            voiceDetectionStartTime = nil
             if !isBelowThreshold {
                 isBelowThreshold = true
+                lastBelowThresholdTime = Date()
             }
         }
     }
@@ -84,8 +104,7 @@ public final class AudioLevelMonitor: ObservableObject {
     // MARK: - Private Methods
 
     private func updateMonitoring() {
-        guard let lastSound = lastSoundTime,
-              let startTime = monitoringStartTime else {
+        guard let startTime = monitoringStartTime else {
             return
         }
 
@@ -101,13 +120,28 @@ public final class AudioLevelMonitor: ObservableObject {
             return
         }
 
-        // Update silence duration if below threshold
-        if isBelowThreshold {
-            silenceDuration = now.timeIntervalSince(lastSound)
+        // Voice onset detection (300ms of sustained audio > -40dB)
+        if let voiceStartTime = voiceDetectionStartTime {
+            let voiceDetectionElapsed = now.timeIntervalSince(voiceStartTime)
+            if voiceDetectionElapsed >= voiceDetectionDuration {
+                onVoiceDetected?()
+                voiceDetectionStartTime = nil // Clear so we don't trigger again
+            }
+        }
 
-            // Check if silence limit reached
-            if silenceDuration >= silenceDurationLimit {
-                onSilenceDetected?()
+        // Inactivity handling (natural pauses allowed)
+        if isBelowThreshold, let belowThresholdTime = lastBelowThresholdTime {
+            silenceDuration = now.timeIntervalSince(belowThresholdTime)
+
+            // After 30s of silence, show inactivity prompt
+            if silenceDuration >= inactivityPromptDuration && !inactivityPromptShown {
+                onInactivityPrompt?()
+                inactivityPromptShown = true
+            }
+
+            // After 40s of silence (and prompt shown), timeout and stop
+            if silenceDuration >= inactivityTimeoutDuration {
+                onInactivityTimeout?()
                 stopMonitoring()
             }
         }
@@ -116,7 +150,7 @@ public final class AudioLevelMonitor: ObservableObject {
     /// Checks if currently in silence
     /// - Returns: true if silence duration exceeds threshold
     public func isInSilence() -> Bool {
-        return isBelowThreshold && silenceDuration >= silenceDurationLimit
+        return isBelowThreshold && silenceDuration >= inactivityPromptDuration
     }
 
     /// Gets the remaining time before safety timeout

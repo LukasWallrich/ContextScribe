@@ -13,7 +13,6 @@ final class ContextDataTests: XCTestCase {
         XCTAssertNil(context.appName)
         XCTAssertNil(context.bundleID)
         XCTAssertEqual(context.profile, .standard)
-        XCTAssertFalse(context.isSecureField)
         XCTAssertNotNil(context.timestamp)
     }
 
@@ -25,7 +24,6 @@ final class ContextDataTests: XCTestCase {
             appName: "Test App",
             bundleID: "com.test.app",
             profile: .email,
-            isSecureField: true,
             timestamp: timestamp
         )
 
@@ -34,7 +32,6 @@ final class ContextDataTests: XCTestCase {
         XCTAssertEqual(context.appName, "Test App")
         XCTAssertEqual(context.bundleID, "com.test.app")
         XCTAssertEqual(context.profile, .email)
-        XCTAssertTrue(context.isSecureField)
         XCTAssertEqual(context.timestamp, timestamp)
     }
 
@@ -48,7 +45,6 @@ final class ContextDataTests: XCTestCase {
         XCTAssertNil(context.appName)
         XCTAssertNil(context.bundleID)
         XCTAssertEqual(context.profile, .standard)
-        XCTAssertFalse(context.isSecureField)
     }
 
     // MARK: - JSON Serialization Tests
@@ -59,8 +55,7 @@ final class ContextDataTests: XCTestCase {
             windowTitle: "Window",
             appName: "App",
             bundleID: "com.test",
-            profile: .chat,
-            isSecureField: false
+            profile: .chat
         )
 
         let json = context.toJSONString()
@@ -71,7 +66,6 @@ final class ContextDataTests: XCTestCase {
         XCTAssertTrue(json!.contains("\"appName\" : \"App\""))
         XCTAssertTrue(json!.contains("\"bundleID\" : \"com.test\""))
         XCTAssertTrue(json!.contains("\"profile\" : \"chat\""))
-        XCTAssertTrue(json!.contains("\"isSecureField\" : false"))
     }
 
     func testToJSONStringWithNilValues() {
@@ -80,7 +74,6 @@ final class ContextDataTests: XCTestCase {
 
         XCTAssertNotNil(json)
         XCTAssertTrue(json!.contains("\"profile\" : \"standard\""))
-        XCTAssertTrue(json!.contains("\"isSecureField\" : false"))
     }
 
     // MARK: - Clipboard Truncation Tests
@@ -89,22 +82,23 @@ final class ContextDataTests: XCTestCase {
         let shortText = "Short text"
         let context = ContextData(clipboardText: shortText)
 
-        let truncated = context.truncatingClipboard(to: 2000)
+        let truncated = context.truncatingClipboard(to: AppConfig.Context.maxContextChars)
 
         XCTAssertEqual(truncated.clipboardText, shortText)
     }
 
     func testTruncatingClipboardWithTruncation() {
-        let longText = String(repeating: "A", count: 3000)
+        let maxLength = 2000
+        let longText = String(repeating: "A", count: maxLength + 1000)
         let context = ContextData(clipboardText: longText)
 
-        let truncated = context.truncatingClipboard(to: 2000)
+        let truncated = context.truncatingClipboard(to: maxLength)
 
         XCTAssertNotNil(truncated.clipboardText)
-        XCTAssertEqual(truncated.clipboardText?.count, 2000)
+        XCTAssertEqual(truncated.clipboardText?.count, maxLength)
 
-        // Should keep the last 2000 characters (suffix)
-        XCTAssertEqual(truncated.clipboardText, String(longText.suffix(2000)))
+        // Should keep the last N characters (suffix)
+        XCTAssertEqual(truncated.clipboardText, String(longText.suffix(maxLength)))
     }
 
     func testTruncatingClipboardPreservesOtherFields() {
@@ -113,8 +107,7 @@ final class ContextDataTests: XCTestCase {
             windowTitle: "Test Window",
             appName: "Test App",
             bundleID: "com.test",
-            profile: .code,
-            isSecureField: true
+            profile: .code
         )
 
         let truncated = context.truncatingClipboard(to: 1000)
@@ -123,23 +116,29 @@ final class ContextDataTests: XCTestCase {
         XCTAssertEqual(truncated.appName, "Test App")
         XCTAssertEqual(truncated.bundleID, "com.test")
         XCTAssertEqual(truncated.profile, .code)
-        XCTAssertTrue(truncated.isSecureField)
     }
 
     func testTruncatingClipboardWithNilClipboard() {
         let context = ContextData(clipboardText: nil)
-        let truncated = context.truncatingClipboard(to: 2000)
+        let truncated = context.truncatingClipboard(to: AppConfig.Context.maxContextChars)
 
         XCTAssertNil(truncated.clipboardText)
     }
 
     func testTruncatingClipboardEdgeCase() {
-        let text = String(repeating: "B", count: 2000)
+        let text = String(repeating: "B", count: AppConfig.Context.maxContextChars)
         let context = ContextData(clipboardText: text)
 
-        let truncated = context.truncatingClipboard(to: 2000)
+        let truncated = context.truncatingClipboard(to: AppConfig.Context.maxContextChars)
 
         XCTAssertEqual(truncated.clipboardText, text)
+    }
+
+    func testTruncatingClipboardWithZeroLimitRemovesClipboard() {
+        let context = ContextData(clipboardText: "Clipboard text")
+        let truncated = context.truncatingClipboard(to: 0)
+
+        XCTAssertNil(truncated.clipboardText)
     }
 
     // MARK: - Codable Tests
@@ -151,7 +150,6 @@ final class ContextDataTests: XCTestCase {
             appName: "App",
             bundleID: "com.test",
             profile: .email,
-            isSecureField: true,
             timestamp: Date()
         )
 
@@ -168,7 +166,6 @@ final class ContextDataTests: XCTestCase {
         XCTAssertEqual(decoded.appName, original.appName)
         XCTAssertEqual(decoded.bundleID, original.bundleID)
         XCTAssertEqual(decoded.profile, original.profile)
-        XCTAssertEqual(decoded.isSecureField, original.isSecureField)
 
         // Timestamps may have slight precision differences due to encoding
         // ISO8601 encoding only preserves milliseconds precision
@@ -190,7 +187,6 @@ final class ContextDataTests: XCTestCase {
             appName: "App",
             bundleID: "com.test",
             profile: .standard,
-            isSecureField: false,
             timestamp: timestamp
         )
 
@@ -200,7 +196,6 @@ final class ContextDataTests: XCTestCase {
             appName: "App",
             bundleID: "com.test",
             profile: .standard,
-            isSecureField: false,
             timestamp: timestamp
         )
 

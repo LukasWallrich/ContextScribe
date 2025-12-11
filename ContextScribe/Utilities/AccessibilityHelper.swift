@@ -27,15 +27,16 @@ public final class AccessibilityHelper {
     // MARK: - Permission Check
 
     /// Checks if accessibility permissions are granted
+    /// - Parameter prompt: Whether to show the system prompt if needed
     /// - Returns: true if granted, false otherwise
-    public static func checkPermission() -> Bool {
-        return AXIsProcessTrusted()
+    public static func checkPermission(prompt: Bool = false) -> Bool {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
+        return AXIsProcessTrustedWithOptions(options)
     }
 
     /// Requests accessibility permissions (will show system dialog)
     public static func requestPermission() {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-        AXIsProcessTrustedWithOptions(options as CFDictionary)
+        _ = checkPermission(prompt: true)
     }
 
     // MARK: - App Information
@@ -169,43 +170,6 @@ public final class AccessibilityHelper {
         }
 
         return (focusedElement as! AXUIElement)
-    }
-
-    /// Checks if the focused element is a secure text field (password field)
-    /// - Returns: true if focused element is a secure text field
-    public static func isFocusedElementSecure() -> Bool {
-        guard let element = getFocusedElement() else {
-            return false
-        }
-
-        // Check role
-        var role: CFTypeRef?
-        let roleResult = AXUIElementCopyAttributeValue(
-            element,
-            kAXRoleAttribute as CFString,
-            &role
-        )
-
-        if roleResult == .success,
-           let roleString = role as? String,
-           roleString == kAXTextFieldRole as String {
-
-            // Check subrole for secure text field
-            var subrole: CFTypeRef?
-            let subroleResult = AXUIElementCopyAttributeValue(
-                element,
-                kAXSubroleAttribute as CFString,
-                &subrole
-            )
-
-            if subroleResult == .success,
-               let subroleString = subrole as? String,
-               subroleString == kAXSecureTextFieldSubrole as String {
-                return true
-            }
-        }
-
-        return false
     }
 
     /// Gets the role of the focused element

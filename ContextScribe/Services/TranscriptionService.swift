@@ -73,9 +73,22 @@ public final class TranscriptionService {
             throw TranscriptionError.noAPIKey
         }
 
-        // Verify file exists
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
-            logHandler?(DebugLog(event: "Transcription Failed", details: ["error": "Invalid audio file"]))
+        // Verify file exists and is non-empty
+        let path = fileURL.path
+        let fileExists = FileManager.default.fileExists(atPath: path)
+        let fileAttributes = try? FileManager.default.attributesOfItem(atPath: path)
+        let fileSize = (fileAttributes?[.size] as? NSNumber)?.intValue ?? 0
+
+        guard fileExists && fileSize > 0 else {
+            logHandler?(DebugLog(
+                event: "Transcription Failed",
+                details: [
+                    "error": "Invalid audio file",
+                    "path": path,
+                    "exists": String(fileExists),
+                    "size_bytes": "\(fileSize)"
+                ]
+            ))
             throw TranscriptionError.invalidAudioFile
         }
 
@@ -141,9 +154,16 @@ public final class TranscriptionService {
     ///   - context: Context data
     ///   - model: The model to use for refinement
     ///   - language: Language code for context (optional)
+    ///   - customFormattingRules: Custom formatting rules from ModeConfiguration (optional)
     /// - Returns: Refined text
     /// - Throws: TranscriptionError if refinement fails
-    public func refine(rawText: String, context: ContextData, model: String = AppConfig.API.refinementModel, language: String = "en") async throws -> String {
+    public func refine(
+        rawText: String,
+        context: ContextData,
+        model: String = AppConfig.API.refinementModel,
+        language: String = "en",
+        customFormattingRules: String? = nil
+    ) async throws -> String {
         let startTime = Date()
 
         // Create system prompt with context
@@ -151,7 +171,8 @@ public final class TranscriptionService {
         let systemPrompt = AppConfig.systemPrompt(
             profileName: context.profile.displayName,
             contextJSON: contextJSON,
-            language: language
+            language: language,
+            customFormattingRules: customFormattingRules
         )
 
         logHandler?(DebugLog(
@@ -186,15 +207,21 @@ public final class TranscriptionService {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
         // Create request body - handle both max_tokens and max_completion_tokens
+        // Reasoning models (gpt-5-*) need more tokens to account for reasoning + output
+        // Estimate: ~1000 base for reasoning + roughly 1 token per 3 chars of input
+        let isReasoningModel = model.contains("gpt-5")
+        let estimatedInputTokens = (systemPrompt.count + rawText.count) / 3
+        let reasoningModelTokens = 1000 + estimatedInputTokens
+
         let requestBody = ChatCompletionRequest(
             model: model,
             messages: [
                 ChatMessage(role: "system", content: systemPrompt),
                 ChatMessage(role: "user", content: rawText)
             ],
-            temperature: 0.3,
-            maxTokens: 500,
-            maxCompletionTokens: model.contains("gpt-5") ? 500 : nil
+            maxTokens: isReasoningModel ? nil : 500,
+            maxCompletionTokens: isReasoningModel ? reasoningModelTokens : nil,
+            reasoningEffort: isReasoningModel ? "low" : nil
         )
 
         request.httpBody = try JSONEncoder().encode(requestBody)
@@ -260,13 +287,15 @@ public final class TranscriptionService {
     ///   - language: Language code (can be full locale like "en-GB" or simple "en")
     ///   - context: Context data for refinement
     ///   - model: The model to use for refinement
+    ///   - customFormattingRules: Custom formatting rules from ModeConfiguration (optional)
     /// - Returns: Refined text
     /// - Throws: TranscriptionError if process fails
     public func transcribeAndRefine(
         audioFile fileURL: URL,
         language: String = "en",
         context: ContextData,
-        model: String = AppConfig.API.refinementModel
+        model: String = AppConfig.API.refinementModel,
+        customFormattingRules: String? = nil
     ) async throws -> String {
         // Extract 2-letter language code for transcription model (en-GB -> en)
         let transcriptionLanguage = String(language.prefix(2)).lowercased()
@@ -276,7 +305,13 @@ public final class TranscriptionService {
 
         // Step 2: Refine (with fallback to raw text)
         do {
-            return try await refine(rawText: rawText, context: context, model: model, language: language)
+            return try await refine(
+                rawText: rawText,
+                context: context,
+                model: model,
+                language: language,
+                customFormattingRules: customFormattingRules
+            )
         } catch {
             // If refinement fails, return raw transcription
             logHandler?(DebugLog(
@@ -339,32 +374,37 @@ private struct TranscriptionResponse: Codable {
     let text: String
 }
 
+// Temperature is intentionally omitted because some models (e.g., gpt-5-nano) reject it.
 private struct ChatCompletionRequest: Codable {
     let model: String
     let messages: [ChatMessage]
-    let temperature: Double
     let maxTokens: Int?
     let maxCompletionTokens: Int?
+    let reasoningEffort: String?
 
     enum CodingKeys: String, CodingKey {
         case model
         case messages
-        case temperature
         case maxTokens = "max_tokens"
         case maxCompletionTokens = "max_completion_tokens"
+        case reasoningEffort = "reasoning_effort"
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(model, forKey: .model)
         try container.encode(messages, forKey: .messages)
-        try container.encode(temperature, forKey: .temperature)
 
         // Encode only the non-nil token parameter
         if let maxCompletionTokens = maxCompletionTokens {
             try container.encode(maxCompletionTokens, forKey: .maxCompletionTokens)
         } else if let maxTokens = maxTokens {
             try container.encode(maxTokens, forKey: .maxTokens)
+        }
+
+        // Include reasoning effort for reasoning models
+        if let reasoningEffort = reasoningEffort {
+            try container.encode(reasoningEffort, forKey: .reasoningEffort)
         }
     }
 }

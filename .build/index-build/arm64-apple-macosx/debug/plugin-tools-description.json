@@ -20,6 +20,34 @@
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe_ContextScribe.bundle/AppIcon.icns"
         }
       ]
+    },
+    "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe_ContextScribe.bundle/Assets.xcassets" : {
+      "inputs" : [
+        {
+          "kind" : "directory",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Assets.xcassets"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "directory",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe_ContextScribe.bundle/Assets.xcassets"
+        }
+      ]
+    },
+    "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe_ContextScribe.bundle/MenuBarIcon.png" : {
+      "inputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Resources/MenuBarIcon.png"
+        }
+      ],
+      "outputs" : [
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe_ContextScribe.bundle/MenuBarIcon.png"
+        }
+      ]
     }
   },
   "explicitTargetDependencyImportCheckingMode" : {
@@ -61,7 +89,23 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioEngineService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioInputDeviceMonitor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ClipboardMonitorService.swift"
         },
         {
           "kind" : "file",
@@ -85,6 +129,14 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/PermissionService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/RecentRecordingsManager.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift"
         },
         {
@@ -93,11 +145,35 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AnimatedMenuBarIcon.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioFileWriter.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift"
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/CircularAudioBuffer.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/MenuBarIconGenerator.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/NotificationHelper.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/ModesSettingsView.swift"
         },
         {
           "kind" : "file",
@@ -129,16 +205,28 @@
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextData.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DebugLog.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DictationProfile.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModeConfiguration.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioCaptureService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioEngineService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioInputDeviceMonitor.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ClipboardMonitorService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ContextManagerService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DictationCoordinator.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/InjectionService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/KeychainService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/LaunchAtLoginService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/PermissionService.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/RecentRecordingsManager.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/TranscriptionService.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AccessibilityHelper.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AnimatedMenuBarIcon.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioFileWriter.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/AudioLevelMonitor.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/CircularAudioBuffer.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/MenuBarIconGenerator.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/NotificationHelper.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/FloatingHUDView.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/ModesSettingsView.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/SettingsView.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/resource_bundle_accessor.swift.o"
       ],
@@ -215,16 +303,28 @@
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioEngineService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioInputDeviceMonitor.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ClipboardMonitorService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/LaunchAtLoginService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/PermissionService.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/RecentRecordingsManager.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AccessibilityHelper.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AnimatedMenuBarIcon.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioFileWriter.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/CircularAudioBuffer.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/MenuBarIconGenerator.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/NotificationHelper.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/ModesSettingsView.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift"
       ],
@@ -343,11 +443,23 @@
       "inputs" : [
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/APIIntegrationTests.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift"
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioEngineServiceTests.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift"
         },
         {
           "kind" : "file",
@@ -390,8 +502,11 @@
       "moduleName" : "ContextScribeTests",
       "moduleOutputPath" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/Modules/ContextScribeTests.swiftmodule",
       "objects" : [
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/APIIntegrationTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/AppConfigTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioEngineServiceTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/AudioLevelMonitorTests.swift.o",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/CircularAudioBufferTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/ContextDataTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/ContextManagerServiceTests.swift.o",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribeTests.build/DictationProfileTests.swift.o",
@@ -470,8 +585,11 @@
       ],
       "prepareForIndexing" : true,
       "sources" : [
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/APIIntegrationTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioEngineServiceTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift",
+        "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift",
         "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift",
@@ -499,16 +617,28 @@
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ContextData.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DebugLog.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/DictationProfile.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioEngineService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioInputDeviceMonitor.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ClipboardMonitorService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ContextManagerService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/DictationCoordinator.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/InjectionService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/KeychainService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/LaunchAtLoginService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/PermissionService.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/RecentRecordingsManager.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AccessibilityHelper.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AnimatedMenuBarIcon.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioFileWriter.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/CircularAudioBuffer.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/MenuBarIconGenerator.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/NotificationHelper.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/ModesSettingsView.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/SettingsView.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/.build/index-build/arm64-apple-macosx/debug/ContextScribe.build/DerivedSources/resource_bundle_accessor.swift",
       "-I",
@@ -654,8 +784,11 @@
       "-package-name",
       "contextscribe",
       "-c",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/APIIntegrationTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioEngineServiceTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift",
+      "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextDataTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/ContextManagerServiceTests.swift",
       "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/DictationProfileTests.swift",
@@ -781,7 +914,23 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Models/ModeConfiguration.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioCaptureService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioEngineService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/AudioInputDeviceMonitor.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/ClipboardMonitorService.swift"
         },
         {
           "kind" : "file",
@@ -805,6 +954,14 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/PermissionService.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/RecentRecordingsManager.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Services/TranscriptionService.swift"
         },
         {
@@ -813,11 +970,35 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AnimatedMenuBarIcon.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioFileWriter.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/AudioLevelMonitor.swift"
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/CircularAudioBuffer.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/MenuBarIconGenerator.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Utilities/NotificationHelper.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/FloatingHUDView.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribe/Views/ModesSettingsView.swift"
         },
         {
           "kind" : "file",
@@ -853,11 +1034,23 @@
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/APIIntegrationTests.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AppConfigTests.swift"
         },
         {
           "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioEngineServiceTests.swift"
+        },
+        {
+          "kind" : "file",
           "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/AudioLevelMonitorTests.swift"
+        },
+        {
+          "kind" : "file",
+          "name" : "/Users/lukaswallrich/Documents/Coding/ContextScribe/ContextScribeTests/CircularAudioBufferTests.swift"
         },
         {
           "kind" : "file",
