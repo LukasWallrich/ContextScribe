@@ -79,6 +79,17 @@ public final class DictationCoordinator: ObservableObject {
     // Mode override for current dictation
     private var modeOverride: ModeConfiguration?
     private var currentModeName: String = "Standard"
+    public var selectedInputDeviceID: String? {
+        didSet {
+            // Only log if the value actually changed
+            guard oldValue != selectedInputDeviceID else { return }
+
+            logHandler?(DebugLog(
+                event: "Input Device Changed",
+                details: ["device_id": selectedInputDeviceID ?? "None (using default)"]
+            ))
+        }
+    }
     public var logHandler: ((DebugLog) -> Void)? {
         didSet {
             transcriptionService.logHandler = logHandler
@@ -167,7 +178,7 @@ public final class DictationCoordinator: ObservableObject {
 
         do {
             // Start pre-buffering phase (audio engine with circular buffer)
-            try audioEngineService.startPreBuffering()
+            try audioEngineService.startPreBuffering(preferredDeviceID: selectedInputDeviceID)
             isRecording = true
             lastError = nil
 
