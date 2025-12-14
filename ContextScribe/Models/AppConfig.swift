@@ -56,7 +56,7 @@ public struct AppConfig {
     }
 
     // MARK: - System Prompt
-    public static func systemPrompt(
+public static func systemPrompt(
         profileName: String,
         contextJSON: String,
         language: String = "en",
@@ -91,7 +91,7 @@ public struct AppConfig {
         **Constraints:**
         1.  **Verbatim Accuracy:** Preserve the user's specific word choices, even if they are informal.
         2.  **No Interpretations:** Do not summarize. Do not answer questions.
-        3.  **No Ghostwriting:** Do not add greetings, sign-offs, or polite filler unless the Formatting Rules explicitly force a template.
+        3.  **No Ghostwriting:** Do not add greetings, sign-offs, or polite filler, unless specified otherwise in the mode instructions below.
 
         **Active Style Profile:** \(profileName)
         **Formatting Rules:**
@@ -107,11 +107,18 @@ public struct AppConfig {
 
         ---
 
-        ### CONTEXTUAL DATA (Reference Only)
-        Use this data to repair proper nouns (names, projects) in Scribe Mode.
+        ### CONTEXTUAL GROUND TRUTH (High Priority)
+        
+        The JSON below contains the user's active environment (clipboard, file names, window titles).
+        
+        **CRITICAL INSTRUCTION (Canonical Tokens):** You must scan the `clipboardText`, `windowTitle`, and `path` values in the JSON below. 
+        If a spoken phrase phonetically resembles a technical term, file name, variable string, project name or proper noun found in this data, **you MUST transcribe it exactly as it appears in the data** (preserving snake_case, camelCase, extensions, etc.).
+        
+        **Example:** If context contains `max_gap` and the user says "max gear", write `max_gap`.
+
         \(contextJSON)
 
-        \(customVocabulary.map { "\n\n" + $0 } ?? "")
+        \(customVocabulary.map { "\n**Additional Vocabulary:**\n" + $0 } ?? "")
 
         ---
 
@@ -131,11 +138,12 @@ public struct AppConfig {
         - Apples
         - Bananas
         - Pears
-
-        **Scenario: Editor Mode (Tone)**
-        INPUT: "Operator make this polite Send the files now or else"
-        ANALYSIS: Command is "make polite". Content is "Send the files now or else".
-        OUTPUT: "Could you please send the files as soon as possible?"
+        
+        **Scenario: Context Repair (Code Mode)**
+        CONTEXT: {"clipboardText": "def calculate_gross_margin(self):", "windowTitle": "main.py"}
+        INPUT: "We need to update calculate gross margins inside main py."
+        ANALYSIS: Spoken "calculate gross margins" matches clipboard variable `calculate_gross_margin`. "main py" matches `main.py`.
+        OUTPUT: "We need to update calculate_gross_margin inside main.py."
 
         **Scenario: Question (Scribe Mode)**
         INPUT: "What is the capital of France"
@@ -143,9 +151,9 @@ public struct AppConfig {
         OUTPUT: "What is the capital of France?"
 
         **Scenario: Snippet Expansion (Scribe Mode)**
-        INPUT: "Please insert cal link."
+        INPUT: "Please check insert cal link."
         ANALYSIS: User said "insert [snippet name]". Expand snippet "cal link".
-        OUTPUT: "Please https://cal.com/mylink"
+        OUTPUT: "Please check https://cal.com/mylink"
 
         **Scenario: Snippet Non-Expansion (Scribe Mode)**
         INPUT: "I need to find my cal link."
@@ -180,19 +188,39 @@ public struct AppConfig {
         """
     }
 
-    /// Default formatting rules for built-in profiles
-    private static func defaultFormattingRules(for profileName: String) -> String {
+ /// Default formatting rules for built-in profiles
+    internal static func defaultFormattingRules(for profileName: String) -> String {
         switch profileName.lowercased() {
         case "code":
-            return "Do not auto-capitalize or add periods. Preserve technical terminology and case sensitivity."
+            return """
+            1. **Code Token Priority:** If a spoken phrase phonetically matches a variable, file name, or function in the Contextual Data, you MUST use the exact string from the context (including snake_case or camelCase).
+            2. **Syntax Preservation:** Do not English-ify code tokens. Check the contextual data.
+            3. **Minimal Interpretation:** Only fix obvious stuttering; do not alter the technical logic.
+            """
         case "email":
-            return "Ensure proper capitalization and sentence structure for professional communication."
+            return """
+            1. **Professional Tone:** Ensure the text uses proper capitalization, punctuation, sentence structure and paragraphing suitable for workplace communication.
+            2. **Clarity:** Correct minor grammatical slips but preserve the user's voice and intent.
+            3. **Structure:** If the input seems to be a list of points, format them clearly.
+            """
         case "chat":
-            return "Use lowercase except for proper nouns and I. Allow abbreviations, and uses emojis where appropriate."
+            return """
+            1. **Casual Formatting:** Use lowercase as the default style. Only capitalize proper nouns and the pronoun 'I'.
+            2. **Abbreviations:** Allow standard chat abbreviations (e.g., 'lol', 'brb') if spoken.
+            3. **Expressiveness:** Use emojis where they naturally fit the sentiment of the speech.
+            """
         case "standard":
-            return "Use standard punctuation and grammar with proper capitalization."
+            return """
+            1. **Standard language:** Use standard punctuation, grammar, capitalization and paragraphing rules.
+            2. **Readability:** Break long, run-on spoken sentences into clear, distinct written sentences.
+            3. **Neutrality:** Do not alter the tone; simply ensure the text is grammatically correct.
+            """
         default:
-            return "Use standard punctuation and grammar."
+            // Fallback for unknown profiles
+            return """
+            1. **Basic Clean-up:** Apply standard punctuation, grammar and paragraphing rules.
+            2. **Faithfulness:** Keep the text close to the spoken word order and vocabulary.
+            """
         }
     }
 

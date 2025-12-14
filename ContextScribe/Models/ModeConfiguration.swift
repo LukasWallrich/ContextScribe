@@ -68,7 +68,7 @@ extension ModeConfiguration {
             id: "standard",
             name: "Standard",
             description: "General-purpose dictation with balanced formatting",
-            promptRules: standardPromptRules,
+            promptRules: AppConfig.defaultFormattingRules(for: "Standard"),
             associatedBundleIDs: [],  // Fallback mode, no specific apps
             isBuiltIn: true,
             iconName: "doc.text",
@@ -78,7 +78,7 @@ extension ModeConfiguration {
             id: "email",
             name: "Email",
             description: "Professional tone, proper greetings, signature-friendly",
-            promptRules: emailPromptRules,
+            promptRules: AppConfig.defaultFormattingRules(for: "Email"),
             associatedBundleIDs: [
                 "com.apple.mail",
                 "com.microsoft.Outlook",
@@ -94,7 +94,7 @@ extension ModeConfiguration {
             id: "code",
             name: "Code",
             description: "Technical terminology, preserve case sensitivity",
-            promptRules: codePromptRules,
+            promptRules: AppConfig.defaultFormattingRules(for: "Code"),
             associatedBundleIDs: [
                 "com.microsoft.VSCode",
                 "com.googlecode.iterm2",
@@ -114,7 +114,7 @@ extension ModeConfiguration {
             id: "chat",
             name: "Chat",
             description: "Casual tone, emoji-friendly, conversational",
-            promptRules: chatPromptRules,
+            promptRules: AppConfig.defaultFormattingRules(for: "Chat"),
             associatedBundleIDs: [
                 "com.tinyspeck.slackmacgap",
                 "com.hnc.Discord",
@@ -130,17 +130,7 @@ extension ModeConfiguration {
         )
     ]
 
-    /// Get the default prompt rules for a built-in mode
-    public static func defaultPromptRules(for modeId: String) -> String? {
-        switch modeId {
-        case "standard": return standardPromptRules
-        case "email": return emailPromptRules
-        case "code": return codePromptRules
-        case "chat": return chatPromptRules
-        default: return nil
-        }
     }
-}
 
 // MARK: - Mode Manager
 
