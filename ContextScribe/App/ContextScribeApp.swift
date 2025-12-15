@@ -33,7 +33,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var appState: AppState?
     var eventMonitor: Any?
     var settingsWindow: NSWindow?
-    var animatedMenuBarIcon: AnimatedMenuBarIcon?
     private var fnKeyIsDown = false
     private var fnPressTimestamp: TimeInterval = 0
     private var fnLastTapTimestamp: TimeInterval?
@@ -69,13 +68,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             self?.coordinator?.setModeOverride(modeName: modeName)
         }
 
-        // Connect coordinator to HUD and menu bar icon
+        // Connect coordinator to HUD (menu bar icon remains static)
         coordinator?.onHUDStateChange = { [weak self] state in
             Task { @MainActor in
                 guard let self = self else { return }
 
-                // Update menu bar icon
-                self.updateMenuBarIcon(for: state)
+                // Menu bar icon remains static - HUD provides all visual feedback
+                // No update needed for menu bar icon
 
                 // Update HUD if enabled
                 let appState = self.appState
@@ -129,9 +128,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             button.toolTip = "ContextScribe - Hold or double-tap Fn to dictate"
         }
 
-        // Initialize animated menu bar icon
-        animatedMenuBarIcon = AnimatedMenuBarIcon(statusItem: statusItem, baseIcon: menuBarIcon)
-
+        
         setupMenu()
 
         // Listen for recording changes and rebuild menu
@@ -201,25 +198,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         self.statusItem?.menu = menu
     }
 
-    private func updateMenuBarIcon(for state: FloatingHUDWindow.HUDState) {
-        switch state {
-        case .preBuffering:
-            animatedMenuBarIcon?.startPulsing(state: .preBuffering)
-        case .recording:
-            animatedMenuBarIcon?.startPulsing(state: .recording)
-        case .inactivityPrompt:
-            animatedMenuBarIcon?.startPulsing(state: .recordingPaused)
-        case .processing:
-            animatedMenuBarIcon?.setState(.processing)
-        case .success:
-            animatedMenuBarIcon?.flash(color: .green)
-        case .error:
-            animatedMenuBarIcon?.shake()
-        case .hidden:
-            animatedMenuBarIcon?.stopPulsing()
-        }
-    }
-
+    
     private func setupGlobalHotkey() {
         // Monitor Fn key presses (flagsChanged events)
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
@@ -413,6 +392,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.vocabularyManager = state.vocabularyManager
         coordinator.snippetManager = state.snippetManager
         coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
+        coordinator.selectedInputDeviceID = state.selectedInputDeviceID
         coordinator.logHandler = { [weak state] log in
             state?.addDebugLog(log)
         }
@@ -444,6 +424,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 self.coordinator?.clipboardMaxAge = state.clipboardMaxAge
                 self.coordinator?.allowedContextSources = state.allowedContextSources
                 self.coordinator?.saveRecordingsToDownloads = state.saveRecordingsToDownloads
+                self.coordinator?.selectedInputDeviceID = state.selectedInputDeviceID
             }
         }.store(in: &cancellables)
     }
@@ -553,18 +534,19 @@ class AppState: ObservableObject {
 
     private func loadSettings() {
         let defaults = UserDefaults.standard
-        contextEnabled = defaults.bool(forKey: "contextEnabled", default: true)
-        safetyTimeout = defaults.double(forKey: "safetyTimeout", default: 300.0)
-        language = defaults.string(forKey: "language") ?? "en"
-        refinementModel = defaults.string(forKey: "refinementModel") ?? "gpt-4o-mini"
-        maxClipboardLength = defaults.integer(forKey: "maxClipboardLength", default: AppConfig.Context.maxContextChars)
-        clipboardMaxAge = defaults.double(forKey: "clipboardMaxAge", default: 600.0)
-        allowAppName = defaults.bool(forKey: "allowAppName", default: true)
-        allowWindowTitle = defaults.bool(forKey: "allowWindowTitle", default: true)
-        allowClipboard = defaults.bool(forKey: "allowClipboard", default: true)
-        showFloatingHUD = defaults.bool(forKey: "showFloatingHUD", default: true)
-        debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: false)
-        saveRecordingsToDownloads = defaults.bool(forKey: "saveRecordingsToDownloads", default: false)
+        contextEnabled = defaults.bool(forKey: "contextEnabled", default: AppConfig.StateDefaults.contextEnabled)
+        safetyTimeout = defaults.double(forKey: "safetyTimeout", default: AppConfig.StateDefaults.safetyTimeout)
+        language = defaults.string(forKey: "language") ?? AppConfig.StateDefaults.language
+        refinementModel = defaults.string(forKey: "refinementModel") ?? AppConfig.StateDefaults.refinementModel
+        maxClipboardLength = defaults.integer(forKey: "maxClipboardLength", default: AppConfig.StateDefaults.maxClipboardLength)
+        clipboardMaxAge = defaults.double(forKey: "clipboardMaxAge", default: AppConfig.StateDefaults.clipboardMaxAge)
+        allowAppName = defaults.bool(forKey: "allowAppName", default: AppConfig.StateDefaults.allowAppName)
+        allowWindowTitle = defaults.bool(forKey: "allowWindowTitle", default: AppConfig.StateDefaults.allowWindowTitle)
+        allowClipboard = defaults.bool(forKey: "allowClipboard", default: AppConfig.StateDefaults.allowClipboard)
+        showFloatingHUD = defaults.bool(forKey: "showFloatingHUD", default: AppConfig.StateDefaults.showFloatingHUD)
+        debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: AppConfig.StateDefaults.debuggingEnabled)
+        saveRecordingsToDownloads = defaults.bool(forKey: "saveRecordingsToDownloads", default: AppConfig.StateDefaults.saveRecordingsToDownloads)
+        launchAtLogin = defaults.bool(forKey: "launchAtLogin", default: AppConfig.StateDefaults.launchAtLogin)
 
         // Load stats
         audioProcessedSeconds = defaults.integer(forKey: "audioProcessedSeconds")
@@ -572,7 +554,7 @@ class AppState: ObservableObject {
         selectedInputDeviceID = defaults.string(forKey: "selectedInputDeviceID")
 
         // Load recent recordings settings
-        maxRecentRecordings = defaults.integer(forKey: "maxRecentRecordings", default: 3)
+        maxRecentRecordings = defaults.integer(forKey: "maxRecentRecordings", default: AppConfig.StateDefaults.maxRecentRecordings)
         RecentRecordingsManager.shared.maxRecordings = maxRecentRecordings
 
         // Load vocabulary and snippets

@@ -266,6 +266,7 @@ struct AccountSettingsView: View {
             ) {
                 Picker("", selection: $appState.refinementModel) {
                     Text("gpt-5-nano (Recommended)").tag("gpt-5-nano")
+                    Text("gpt-5-mini").tag("gpt-5-mini")
                     Text("gpt-4o-mini").tag("gpt-4o-mini")
                     Text("gpt-4o").tag("gpt-4o")
                 }
@@ -695,19 +696,19 @@ struct GeneralSettingsView: View {
     }
 
     private func resetSettings() {
-        appState.contextEnabled = true
-        appState.safetyTimeout = 300.0
-        appState.language = "en"
-        appState.refinementModel = "gpt-4o-mini"
-        appState.maxClipboardLength = AppConfig.Context.maxContextChars
-        appState.clipboardMaxAge = 600.0
-        appState.allowAppName = true
-        appState.allowWindowTitle = true
-        appState.allowClipboard = true
-        appState.showFloatingHUD = true
-        appState.launchAtLogin = false
-        appState.debuggingEnabled = false
-        appState.saveRecordingsToDownloads = false
+        appState.contextEnabled = AppConfig.StateDefaults.contextEnabled
+        appState.safetyTimeout = AppConfig.StateDefaults.safetyTimeout
+        appState.language = AppConfig.StateDefaults.language
+        appState.refinementModel = AppConfig.StateDefaults.refinementModel
+        appState.maxClipboardLength = AppConfig.StateDefaults.maxClipboardLength
+        appState.clipboardMaxAge = AppConfig.StateDefaults.clipboardMaxAge
+        appState.allowAppName = AppConfig.StateDefaults.allowAppName
+        appState.allowWindowTitle = AppConfig.StateDefaults.allowWindowTitle
+        appState.allowClipboard = AppConfig.StateDefaults.allowClipboard
+        appState.showFloatingHUD = AppConfig.StateDefaults.showFloatingHUD
+        appState.launchAtLogin = AppConfig.StateDefaults.launchAtLogin
+        appState.debuggingEnabled = AppConfig.StateDefaults.debuggingEnabled
+        appState.saveRecordingsToDownloads = AppConfig.StateDefaults.saveRecordingsToDownloads
         appState.selectedInputDeviceID = nil
         // Reset modes to defaults
         appState.modeManager.modes = ModeConfiguration.defaultModes

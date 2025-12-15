@@ -115,13 +115,6 @@ public final class DictationCoordinator: ObservableObject {
     // MARK: - Setup
 
     private func setupAudioLevelMonitor() {
-        // Handle voice detection (transition from pre-buffering to active recording)
-        audioLevelMonitor.onVoiceDetected = { [weak self] in
-            DispatchQueue.main.async {
-                self?.onVoiceDetected()
-            }
-        }
-
         // Handle inactivity prompt (30s silence)
         audioLevelMonitor.onInactivityPrompt = { [weak self] in
             DispatchQueue.main.async {
@@ -208,62 +201,37 @@ public final class DictationCoordinator: ObservableObject {
                 ]
             ))
 
-            // Start audio level monitoring (still needed for inactivity detection during recording)
+            // Start audio level monitoring for inactivity detection
             audioLevelMonitor.startMonitoring()
 
             // Start timer to update audio levels
             startLevelMonitoring()
 
-            // Immediately transition to active recording (bypass VAD wait)
-            onVoiceDetected()
+            // Transition immediately to active recording (no VAD wait - recording starts on trigger)
+            // Create temp recording file
+            let tempDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+                ?? FileManager.default.temporaryDirectory
+            let recordingsDir = tempDir.appendingPathComponent("ContextScribeRecordings", isDirectory: true)
+            try FileManager.default.createDirectory(at: recordingsDir, withIntermediateDirectories: true)
+
+            let timestamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+            let recordingURL = recordingsDir.appendingPathComponent("recording_\(timestamp).m4a")
+
+            logHandler?(DebugLog(
+                event: "Recording Started",
+                details: ["file": recordingURL.lastPathComponent]
+            ))
+
+            // Start formal recording (flushes pre-buffer to file)
+            try audioEngineService.startRecording(outputURL: recordingURL)
+            currentRecordingURL = recordingURL
+
+            // Update HUD to show recording in progress with mode name
+            onHUDStateChange?(.recording(profile: modeName, availableModes: []))
 
         } catch {
             lastError = error.localizedDescription
             logHandler?(DebugLog(event: "Recording Failed", details: ["error": error.localizedDescription]))
-            onHUDStateChange?(.error(message: "Recording failed"))
-        }
-    }
-
-    /// Called when voice is detected - transitions to active recording
-    private func onVoiceDetected() {
-        // Guard against multiple calls - only transition once from pre-buffering
-        guard audioEngineService.isInPreBuffering else {
-            return
-        }
-
-        logHandler?(DebugLog(event: "Voice Detected", details: [:]))
-
-        // Transition to active recording phase
-        let tempDir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let recordingsDir = tempDir.appendingPathComponent("ContextScribeRecordings", isDirectory: true)
-        do {
-            try FileManager.default.createDirectory(at: recordingsDir, withIntermediateDirectories: true)
-        } catch {
-            logHandler?(DebugLog(
-                event: "Recording Failed to Start",
-                details: ["error": "Cannot create recordings directory: \(error.localizedDescription)"]
-            ))
-            return
-        }
-        let fileName = "recording-\(UUID().uuidString).m4a"
-        let recordingURL = recordingsDir.appendingPathComponent(fileName)
-
-        do {
-            try audioEngineService.startRecording(outputURL: recordingURL)
-            currentRecordingURL = recordingURL
-
-            // Show HUD in recording state with mode name
-            let modeName = currentModeName
-            onHUDStateChange?(.recording(profile: modeName, availableModes: []))
-
-            logHandler?(DebugLog(
-                event: "Active Recording Started",
-                details: ["url": recordingURL.lastPathComponent]
-            ))
-        } catch {
-            lastError = error.localizedDescription
-            logHandler?(DebugLog(event: "Recording Failed to Start", details: ["error": error.localizedDescription]))
             onHUDStateChange?(.error(message: "Recording failed"))
         }
     }

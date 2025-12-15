@@ -5,6 +5,11 @@ public struct CustomVocabularyManager: Codable {
 
     private let userDefaultsKey = "customVocabulary"
 
+    // Exclude userDefaultsKey from Codable
+    private enum CodingKeys: String, CodingKey {
+        case words
+    }
+
     public init(words: Set<String> = []) {
         self.words = words
     }

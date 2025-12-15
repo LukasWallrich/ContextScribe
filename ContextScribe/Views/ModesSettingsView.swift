@@ -202,6 +202,7 @@ struct ModeDetailView: View {
     let onDelete: () -> Void
     let onAppRemoved: () -> Void
     @EnvironmentObject var appState: AppState
+    @State private var justSaved: Bool = false
 
     var isModified: Bool {
         appState.modeManager.isModified(mode)
@@ -233,7 +234,7 @@ struct ModeDetailView: View {
                             .font(.title2)
                             .fontWeight(.bold)
 
-                        if isModified {
+                        if isModified || justSaved {
                             Text("Modified")
                                 .font(.caption)
                                 .padding(.horizontal, 6)
@@ -248,13 +249,6 @@ struct ModeDetailView: View {
                 }
 
                 Spacer()
-
-                if hasUnsavedChanges {
-                    Button("Save Changes") {
-                        onSave()
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
             }
 
             Divider()
@@ -324,6 +318,20 @@ struct ModeDetailView: View {
                     .font(.caption)
                     .foregroundColor(.secondary)
 
+                HStack {
+                    Spacer()
+                    if hasUnsavedChanges {
+                        Button("Save Changes") {
+                            onSave()
+                            justSaved = true
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+                                justSaved = false
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                }
+
                 TextEditor(text: $editedPromptRules)
                     .font(.system(.body, design: .monospaced))
                     .frame(minHeight: 120)
@@ -336,6 +344,7 @@ struct ModeDetailView: View {
                     )
                     .onChange(of: editedPromptRules) { newValue in
                         hasUnsavedChanges = newValue != mode.promptRules
+                        justSaved = false
                     }
             }
 

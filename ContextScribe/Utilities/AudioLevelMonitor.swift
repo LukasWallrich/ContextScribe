@@ -1,7 +1,8 @@
 import Foundation
 import Combine
 
-/// Monitors audio levels and detects silence for voice activity detection (VAD)
+/// Monitors audio levels and detects inactivity during recording
+/// Recording starts immediately when triggered; this monitor only handles inactivity timeouts
 public final class AudioLevelMonitor: ObservableObject {
 
     // MARK: - Properties
@@ -10,13 +11,11 @@ public final class AudioLevelMonitor: ObservableObject {
     @Published public private(set) var silenceDuration: TimeInterval = 0
     @Published public private(set) var totalDuration: TimeInterval = 0
 
-    public var onVoiceDetected: (() -> Void)?
     public var onInactivityPrompt: (() -> Void)?
     public var onInactivityTimeout: (() -> Void)?
     public var onSafetyTimeout: (() -> Void)?
 
     private let voiceThreshold: Float
-    private let voiceDetectionDuration: TimeInterval
     private let inactivityPromptDuration: TimeInterval
     private let inactivityTimeoutDuration: TimeInterval
     private let safetyTimeout: TimeInterval
@@ -25,28 +24,24 @@ public final class AudioLevelMonitor: ObservableObject {
     private var lastVoiceTime: Date?
     private var lastBelowThresholdTime: Date?
     private var monitoringStartTime: Date?
-    private var voiceDetectionStartTime: Date?
     private var inactivityPromptShown = false
     private var isBelowThreshold = false
 
     // MARK: - Initialization
 
-    /// Creates a new audio level monitor with VAD
+    /// Creates a new audio level monitor for inactivity detection
     /// - Parameters:
-    ///   - voiceThreshold: dB level above which is considered voice activity (default: -40dB)
-    ///   - voiceDetectionDuration: Duration of sustained audio to trigger voice detection (default: 0.3s)
+    ///   - voiceThreshold: dB level above which is considered voice activity (default: -55dB)
     ///   - inactivityPromptDelay: Duration of silence before showing "still recording?" prompt (default: 30s)
     ///   - inactivityTimeoutDelay: Duration of silence before auto-stopping (default: 40s)
     ///   - safetyTimeout: Maximum recording duration before auto-stop (default: 300s)
     public init(
         voiceThreshold: Float = AppConfig.Audio.voiceDetectionThreshold,
-        voiceDetectionDuration: TimeInterval = AppConfig.Audio.voiceDetectionDuration,
         inactivityPromptDelay: TimeInterval = AppConfig.Audio.inactivityPromptDelay,
         inactivityTimeoutDelay: TimeInterval = AppConfig.Audio.inactivityTimeoutDelay,
         safetyTimeout: TimeInterval = AppConfig.Audio.safetyTimeoutSeconds
     ) {
         self.voiceThreshold = voiceThreshold
-        self.voiceDetectionDuration = voiceDetectionDuration
         self.inactivityPromptDuration = inactivityPromptDelay
         self.inactivityTimeoutDuration = inactivityTimeoutDelay
         self.safetyTimeout = safetyTimeout
@@ -86,14 +81,12 @@ public final class AudioLevelMonitor: ObservableObject {
         currentLevel = level
 
         if level > voiceThreshold {
-            // Audio above voice threshold
+            // Audio above voice threshold - reset inactivity tracking
             lastVoiceTime = Date()
-            voiceDetectionStartTime = voiceDetectionStartTime ?? Date()
             isBelowThreshold = false
             inactivityPromptShown = false
         } else {
-            // Below voice threshold
-            voiceDetectionStartTime = nil
+            // Below voice threshold - track silence duration
             if !isBelowThreshold {
                 isBelowThreshold = true
                 lastBelowThresholdTime = Date()
@@ -118,15 +111,6 @@ public final class AudioLevelMonitor: ObservableObject {
             onSafetyTimeout?()
             stopMonitoring()
             return
-        }
-
-        // Voice onset detection (300ms of sustained audio > -40dB)
-        if let voiceStartTime = voiceDetectionStartTime {
-            let voiceDetectionElapsed = now.timeIntervalSince(voiceStartTime)
-            if voiceDetectionElapsed >= voiceDetectionDuration {
-                onVoiceDetected?()
-                voiceDetectionStartTime = nil // Clear so we don't trigger again
-            }
         }
 
         // Inactivity handling (natural pauses allowed)

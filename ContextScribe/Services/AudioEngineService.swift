@@ -1,6 +1,8 @@
 import Foundation
 import AVFoundation
 import Combine
+import CoreAudio
+import AudioToolbox
 
 /// Service for capturing audio using AVAudioEngine with real-time processing
 /// Note: On macOS, we don't use AVAudioSession (it's iOS/watchOS/tvOS only)
@@ -44,6 +46,7 @@ public final class AudioEngineService: NSObject {
     private var hasLoggedAudioLevel = false
     private var hasLoggedWriteError = false
     private var maxObservedLevel: Float = -120
+    private var bufferCount: Int = 0
     private let lock = NSLock()
 
     public private(set) var currentAudioLevel: Float = -120
@@ -83,7 +86,7 @@ public final class AudioEngineService: NSObject {
     }
 
     /// Starts pre-buffering audio (first phase of recording)
-    /// - Parameter preferredDeviceID: Optional device ID for audio input (not currently used on macOS)
+    /// - Parameter preferredDeviceID: Optional device ID for audio input
     /// - Throws: AudioEngineError if initialization fails
     public func startPreBuffering(preferredDeviceID: String? = nil) throws {
         lock.lock()
@@ -99,6 +102,7 @@ public final class AudioEngineService: NSObject {
         hasReceivedAudioBuffer = false
         hasLoggedAudioLevel = false
         maxObservedLevel = -120
+        bufferCount = 0
 
         // IMPORTANT: Start engine FIRST to initialize audio hardware
         // On macOS, inputNode.outputFormat() returns invalid format (sampleRate=0) before engine starts
@@ -109,7 +113,7 @@ public final class AudioEngineService: NSObject {
         }
 
         // NOW get format - it will be valid after engine starts
-        let format = inputNode.outputFormat(forBus: 0)
+        var format = inputNode.outputFormat(forBus: 0)
 
         // Validate format
         guard format.sampleRate > 0 else {
@@ -119,16 +123,82 @@ public final class AudioEngineService: NSObject {
             )
         }
 
+        // If a specific device is requested, configure it now that engine is initialized
+        var actualDeviceID: String?
+        if let deviceID = preferredDeviceID {
+            // 1. Remove existing tap FIRST (critical - must be before stop)
+            audioEngine.inputNode.removeTap(onBus: 0)
+
+            // 2. Stop engine
+            audioEngine.stop()
+
+            // 3. Reset engine to clear ALL internal state (this is the key fix!)
+            audioEngine.reset()
+
+            // 4. Configure the requested input device via Core Audio
+            do {
+                actualDeviceID = try configureAudioInputDevice(deviceID)
+            } catch {
+                // Log but continue - will use default device
+                logHandler?(DebugLog(
+                    event: "Device config failed",
+                    details: ["error": error.localizedDescription]
+                ))
+            }
+
+            // 5. Wait for Core Audio propagation (300ms for Bluetooth reliability)
+            Thread.sleep(forTimeInterval: 0.3)
+
+            // 6. Prepare engine (allocates resources for new configuration)
+            audioEngine.prepare()
+
+            // 7. Start engine with retry
+            var startError: Error?
+            for attempt in 1...3 {
+                do {
+                    try audioEngine.start()
+                    startError = nil
+                    break  // Success
+                } catch {
+                    startError = error
+                    if attempt < 3 {
+                        Thread.sleep(forTimeInterval: 0.1 * Double(attempt))
+                        audioEngine.reset()
+                        audioEngine.prepare()
+                    }
+                }
+            }
+
+            // 8. Verify engine is running
+            guard audioEngine.isRunning else {
+                throw AudioEngineError.engineInitializationFailed(
+                    "Engine failed to start: \(startError?.localizedDescription ?? "unknown")"
+                )
+            }
+
+            // 9. Get new format after device change
+            format = inputNode.outputFormat(forBus: 0)
+            guard format.sampleRate > 0 else {
+                audioEngine.stop()
+                throw AudioEngineError.engineInitializationFailed(
+                    "Invalid format after device change: sampleRate = \(format.sampleRate)"
+                )
+            }
+        }
+
         // Initialize circular buffer with actual sample rate
         let sampleRate = Float(format.sampleRate)
         circularBuffer = CircularAudioBuffer(duration: AppConfig.Audio.preBufferDuration, sampleRate: sampleRate)
 
         // Setup audio tap with valid format
-        try setupAudioTap()
+        try setupAudioTap(format: format)
 
         isPreBuffering = true
         isRecording = false
         recordingStartTime = nil
+
+        // Verify which device is actually being used
+        let verifiedDeviceUID = getCurrentInputDeviceUID()
 
         logHandler?(DebugLog(
             event: "Audio Engine Pre-Buffering",
@@ -137,7 +207,11 @@ public final class AudioEngineService: NSObject {
                 "input_channels": "\(format.channelCount)",
                 "engine_running": String(audioEngine.isRunning),
                 "default_input_device": defaultDevice?.localizedName ?? "Unknown",
-                "default_input_uid": defaultDevice?.uniqueID ?? "Unknown"
+                "default_input_uid": defaultDevice?.uniqueID ?? "Unknown",
+                "requested_device_id": preferredDeviceID ?? "None (using default)",
+                "actual_device_id": actualDeviceID ?? "None (using default)",
+                "verified_device_uid": verifiedDeviceUID ?? "Unknown",
+                "device_match": String((actualDeviceID ?? defaultDevice?.uniqueID) == verifiedDeviceUID)
             ]
         ))
     }
@@ -206,6 +280,9 @@ public final class AudioEngineService: NSObject {
             return
         }
 
+        // Stop audio engine BEFORE finalizing file to ensure clean state
+        stopAudioEngine()
+
         // Finalize the file
         writer.finalize { result in
             self.lock.lock()
@@ -215,12 +292,10 @@ public final class AudioEngineService: NSObject {
             self.hasReceivedAudioBuffer = false
             self.hasLoggedAudioLevel = false
             self.maxObservedLevel = -120
+            self.bufferCount = 0
             self.audioFileWriter = nil
             self.recordingURL = nil
             self.lock.unlock()
-
-            // Stop audio engine
-            self.stopAudioEngine()
 
             // Log file presence after finalize for debugging
             let exists = FileManager.default.fileExists(atPath: recordURL?.path ?? "")
@@ -269,6 +344,7 @@ public final class AudioEngineService: NSObject {
         hasReceivedAudioBuffer = false
         hasLoggedAudioLevel = false
         maxObservedLevel = -120
+        bufferCount = 0
 
         stopAudioEngine()
 
@@ -325,20 +401,32 @@ public final class AudioEngineService: NSObject {
 
     // MARK: - Private Methods
 
-    private func setupAudioTap() throws {
+    private func setupAudioTap(format: AVAudioFormat) throws {
         let inputNode = audioEngine.inputNode
-        let format = inputNode.outputFormat(forBus: 0)
 
-        // Validate format before installing tap
-        guard format.sampleRate > 0 else {
+        // Always remove existing tap first
+        inputNode.removeTap(onBus: 0)
+
+        // CRITICAL: Verify engine is running before tap installation
+        guard audioEngine.isRunning else {
             throw AudioEngineError.engineInitializationFailed(
-                "Cannot install tap: invalid format (sampleRate = \(format.sampleRate))"
+                "Cannot install tap: engine not running"
             )
         }
 
-        inputNode.removeTap(onBus: 0) // Remove any existing tap
+        // Log pre-tap state for debugging
+        logHandler?(DebugLog(
+            event: "Installing Audio Tap",
+            details: [
+                "engine_running": "\(audioEngine.isRunning)",
+                "format_sample_rate": "\(format.sampleRate)",
+                "input_format_sample_rate": "\(inputNode.outputFormat(forBus: 0).sampleRate)"
+            ]
+        ))
 
-        inputNode.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
+        // Install tap with nil format (uses node's native format)
+        // This should not throw if engine is properly reset and running
+        inputNode.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
             self?.processAudioBuffer(buffer)
         }
     }
@@ -346,6 +434,9 @@ public final class AudioEngineService: NSObject {
     private func processAudioBuffer(_ buffer: AVAudioPCMBuffer) {
         lock.lock()
         defer { lock.unlock() }
+
+        // Increment buffer counter
+        bufferCount += 1
 
         if !hasReceivedAudioBuffer {
             hasReceivedAudioBuffer = true
@@ -385,6 +476,21 @@ public final class AudioEngineService: NSObject {
             }
         }
 
+        // Log buffer flow every 50 buffers (~1 second at 48kHz with 4096 buffer size)
+        if isPreBuffering && bufferCount % 50 == 0 {
+            logHandler?(DebugLog(
+                event: "Pre-Buffer Flow Check",
+                details: [
+                    "buffers_received": "\(bufferCount)",
+                    "total_frames": "\(circularBuffer?.totalFrames ?? 0)",
+                    "buffer_count": "\(circularBuffer?.bufferCount ?? 0)",
+                    "current_level_db": String(format: "%.1f", currentAudioLevel),
+                    "max_level_db": String(format: "%.1f", maxObservedLevel),
+                    "frame_length": "\(buffer.frameLength)"
+                ]
+            ))
+        }
+
         // Write to circular buffer if pre-buffering
         if isPreBuffering {
             circularBuffer?.write(buffer)
@@ -412,5 +518,217 @@ public final class AudioEngineService: NSObject {
         if audioEngine.isRunning {
             audioEngine.stop()
         }
+    }
+
+    /// Completely resets the audio engine to a clean state
+    private func resetAudioEngineCompletely() {
+        // Order matters:
+        // 1. Remove tap (while engine may still be running)
+        audioEngine.inputNode.removeTap(onBus: 0)
+
+        // 2. Stop engine
+        if audioEngine.isRunning {
+            audioEngine.stop()
+        }
+
+        // 3. Reset clears the entire audio graph
+        audioEngine.reset()
+
+        // 4. Clear our state
+        circularBuffer = nil
+        currentAudioLevel = -120
+        hasReceivedAudioBuffer = false
+        hasLoggedAudioLevel = false
+    }
+
+    /// Configures the audio input device using the device ID
+    /// - Parameter deviceID: The unique ID of the device to configure
+    /// - Returns: The actual device ID that was configured
+    /// - Throws: AudioEngineError if configuration fails
+    private func configureAudioInputDevice(_ deviceID: String) throws -> String {
+        // Find the device by its unique ID
+        guard let device = AVCaptureDevice.init(uniqueID: deviceID) else {
+            throw AudioEngineError.recordingFailed("Audio device not found: \(deviceID)")
+        }
+
+        guard device.hasMediaType(.audio) else {
+            throw AudioEngineError.recordingFailed("Device is not an audio input device: \(device.localizedName)")
+        }
+
+        guard device.isConnected else {
+            throw AudioEngineError.recordingFailed("Audio device is not connected: \(device.localizedName)")
+        }
+
+        // Convert AVCaptureDevice uniqueID to AudioDeviceID
+        guard let audioDeviceID = getAudioDeviceID(from: deviceID) else {
+            logHandler?(DebugLog(
+                event: "Audio Input Device Selection",
+                details: [
+                    "selected_device_name": device.localizedName,
+                    "selected_device_id": device.uniqueID,
+                    "note": "Could not map device ID to Core Audio device; using system default"
+                ]
+            ))
+            return device.uniqueID
+        }
+
+        // Set the input device using Core Audio
+        var success = false
+        var defaultInputAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var mutableAudioDeviceID = audioDeviceID
+        let error = AudioObjectSetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &defaultInputAddress,
+            0,
+            nil,
+            UInt32(MemoryLayout<AudioDeviceID>.size),
+            &mutableAudioDeviceID
+        )
+
+        success = (error == noErr)
+
+        logHandler?(DebugLog(
+            event: "Audio Input Device Selection",
+            details: [
+                "selected_device_name": device.localizedName,
+                "selected_device_id": device.uniqueID,
+                "core_audio_device_id": "\(audioDeviceID)",
+                "configuration_success": success ? "true" : "false",
+                "error_code": success ? "none" : "\(error)"
+            ]
+        ))
+
+        if !success {
+            // Don't throw error - allow recording to continue with default device
+            logHandler?(DebugLog(
+                event: "Failed to Set Default Input Device",
+                details: [
+                    "device_name": device.localizedName,
+                    "error_code": "\(error)",
+                    "note": "Continuing with system default device"
+                ]
+            ))
+        }
+
+        return device.uniqueID
+    }
+
+    /// Gets the UID of the current default input device from Core Audio
+    /// - Returns: The device UID string, or nil if unable to query
+    private func getCurrentInputDeviceUID() -> String? {
+        var deviceAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var deviceID: AudioDeviceID = 0
+        var dataSize = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let error = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &deviceAddress,
+            0,
+            nil,
+            &dataSize,
+            &deviceID
+        )
+
+        guard error == noErr else { return nil }
+
+        // Get the UID of this device
+        var uidAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceUID,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        let uidString: UnsafeMutablePointer<CFString?> = UnsafeMutablePointer<CFString?>.allocate(capacity: 1)
+        defer { uidString.deallocate() }
+        var uidSize = UInt32(MemoryLayout<CFString?>.size)
+        let uidError = AudioObjectGetPropertyData(
+            deviceID,
+            &uidAddress,
+            0,
+            nil,
+            &uidSize,
+            uidString
+        )
+
+        guard uidError == noErr, let uidCF = uidString.pointee else {
+            return nil
+        }
+
+        return uidCF as String
+    }
+
+    /// Converts a AVCaptureDevice uniqueID to a Core Audio AudioDeviceID
+    /// - Parameter uniqueID: The AVCaptureDevice's uniqueID
+    /// - Returns: The corresponding AudioDeviceID, or nil if not found
+    private func getAudioDeviceID(from uniqueID: String) -> AudioDeviceID? {
+        var deviceAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var dataSize: UInt32 = 0
+        var error = AudioObjectGetPropertyDataSize(
+            AudioObjectID(kAudioObjectSystemObject),
+            &deviceAddress,
+            0,
+            nil,
+            &dataSize
+        )
+
+        guard error == noErr else { return nil }
+
+        let deviceCount = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
+        var deviceIDs = [AudioDeviceID](repeating: 0, count: deviceCount)
+
+        error = AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &deviceAddress,
+            0,
+            nil,
+            &dataSize,
+            &deviceIDs
+        )
+
+        guard error == noErr else { return nil }
+
+        // Find the device whose UID matches the uniqueID
+        for deviceID in deviceIDs {
+            var uidAddress = AudioObjectPropertyAddress(
+                mSelector: kAudioDevicePropertyDeviceUID,
+                mScope: kAudioObjectPropertyScopeInput,
+                mElement: kAudioObjectPropertyElementMain
+            )
+
+            let uidString: UnsafeMutablePointer<CFString?> = UnsafeMutablePointer<CFString?>.allocate(capacity: 1)
+            defer { uidString.deallocate() }
+            var uidSize = UInt32(MemoryLayout<CFString?>.size)
+            error = AudioObjectGetPropertyData(
+                deviceID,
+                &uidAddress,
+                0,
+                nil,
+                &uidSize,
+                uidString
+            )
+
+            if error == noErr, let uidCF = uidString.pointee {
+                let uid = uidCF as String
+                if uid == uniqueID {
+                    return deviceID
+                }
+            }
+        }
+
+        return nil
     }
 }

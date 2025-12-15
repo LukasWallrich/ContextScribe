@@ -21,6 +21,10 @@ public final class AudioInputDeviceMonitor {
     private var defaultInputListener: AudioObjectPropertyListenerBlock?
     private var observers: [NSObjectProtocol] = []
 
+    // Track previous state to avoid spurious onChange calls
+    private var lastDevices: [AudioInputDevice] = []
+    private var lastDefaultID: String?
+
     public init() {
         startMonitoring()
     }
@@ -52,8 +56,17 @@ public final class AudioInputDeviceMonitor {
                 return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
             }
 
-        DispatchQueue.main.async { [weak self, audioDevices, defaultID] in
-            self?.onChange?(audioDevices, defaultID)
+        // Only call onChange if something actually changed
+        let devicesChanged = audioDevices != lastDevices
+        let defaultChanged = defaultID != lastDefaultID
+
+        if devicesChanged || defaultChanged {
+            lastDevices = audioDevices
+            lastDefaultID = defaultID
+
+            DispatchQueue.main.async { [weak self, audioDevices, defaultID] in
+                self?.onChange?(audioDevices, defaultID)
+            }
         }
     }
 

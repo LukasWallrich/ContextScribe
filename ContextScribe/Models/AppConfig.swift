@@ -224,6 +224,25 @@ public static func systemPrompt(
         }
     }
 
+    // MARK: - AppState Defaults
+
+    public struct StateDefaults {
+        public static let contextEnabled: Bool = true
+        public static let safetyTimeout: Double = 300.0
+        public static let language: String = "en"
+        public static let refinementModel: String = API.refinementModel
+        public static let maxClipboardLength: Int = Context.maxContextChars
+        public static let clipboardMaxAge: TimeInterval = 600.0
+        public static let allowAppName: Bool = true
+        public static let allowWindowTitle: Bool = true
+        public static let allowClipboard: Bool = true
+        public static let showFloatingHUD: Bool = true
+        public static let launchAtLogin: Bool = false
+        public static let debuggingEnabled: Bool = false
+        public static let saveRecordingsToDownloads: Bool = false
+        public static let maxRecentRecordings: Int = 3
+    }
+
     // MARK: - Helper Methods
 
     private static func languageCodeToName(_ code: String) -> String {
