@@ -146,7 +146,7 @@ final class CircularAudioBufferTests: XCTestCase {
 
     func testConcurrentWrites() throws {
         let format = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
-        let expectation = XCTestExpectation(description: "Concurrent writes")
+        // let expectation = XCTestExpectation(description: "Concurrent writes") // Unused
 
         DispatchQueue.concurrentPerform(iterations: 10) { i in
             let audioBuffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096)!

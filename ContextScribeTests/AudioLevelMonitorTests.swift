@@ -10,7 +10,6 @@ final class AudioLevelMonitorTests: XCTestCase {
         // Use shorter timeouts for testing to avoid slow tests
         monitor = AudioLevelMonitor(
             voiceThreshold: -40.0,
-            voiceDetectionDuration: 0.3,
             inactivityPromptDelay: 1.5,      // Reduced from 30s for testing
             inactivityTimeoutDelay: 2.5,     // Reduced from 40s for testing
             safetyTimeout: 10.0
@@ -81,20 +80,7 @@ final class AudioLevelMonitorTests: XCTestCase {
 
     // MARK: - Voice Detection Tests
 
-    func testVoiceDetection() {
-        let expectation = XCTestExpectation(description: "Voice detected")
-
-        monitor.onVoiceDetected = {
-            expectation.fulfill()
-        }
-
-        monitor.startMonitoring()
-        // Update with level above threshold for voice detection duration (0.3s)
-        monitor.updateLevel(-30.0) // Above -40 threshold
-
-        // Wait for voice detection duration (0.3s) plus buffer
-        wait(for: [expectation], timeout: 1.0)
-    }
+    // Voice detection tests removed as VAD logic was moved out of AudioLevelMonitor
 
     // MARK: - Inactivity Detection Tests
 
@@ -184,7 +170,6 @@ final class AudioLevelMonitorTests: XCTestCase {
         // Use a monitor with longer timeout so we can test isInSilence before auto-stop
         let testMonitor = AudioLevelMonitor(
             voiceThreshold: -40.0,
-            voiceDetectionDuration: 0.3,
             inactivityPromptDelay: 1.0,      // Short prompt delay for quick test
             inactivityTimeoutDelay: 10.0,    // Long timeout so monitor doesn't auto-stop
             safetyTimeout: 30.0
@@ -211,7 +196,6 @@ final class AudioLevelMonitorTests: XCTestCase {
     func testZeroTimeout() {
         let noTimeoutMonitor = AudioLevelMonitor(
             voiceThreshold: -40.0,
-            voiceDetectionDuration: 0.3,
             inactivityPromptDelay: 30.0,
             inactivityTimeoutDelay: 40.0,
             safetyTimeout: 0 // No timeout

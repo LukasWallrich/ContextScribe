@@ -397,6 +397,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             state?.addDebugLog(log)
         }
 
+        // Bind selectedInputDeviceID changes to coordinator
+        state.$selectedInputDeviceID
+            .sink { [weak coordinator] id in
+                coordinator?.selectedInputDeviceID = id
+            }
+            .store(in: &cancellables)
+
         // Sync launch at login state
         state.launchAtLogin = LaunchAtLoginService.shared.isEnabled()
 

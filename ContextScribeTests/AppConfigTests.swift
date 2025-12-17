@@ -5,8 +5,7 @@ final class AppConfigTests: XCTestCase {
 
     func testAudioSettings() {
         XCTAssertEqual(AppConfig.Audio.safetyTimeoutSeconds, 300.0, "Safety timeout should be 5 minutes (300 seconds)")
-        XCTAssertEqual(AppConfig.Audio.silenceThreshold, -45.0, "Silence threshold should be -45dB")
-        XCTAssertEqual(AppConfig.Audio.silenceDuration, 2.0, "Silence duration should be 2.0 seconds")
+        XCTAssertEqual(AppConfig.Audio.inactivityTimeoutDelay, 40.0, "Inactivity timeout should be 40 seconds")
         XCTAssertEqual(AppConfig.Audio.sampleRate, 16000, "Sample rate should be 16kHz")
         XCTAssertEqual(AppConfig.Audio.audioChannels, 1, "Should record in mono (1 channel)")
     }
@@ -40,7 +39,7 @@ final class AppConfigTests: XCTestCase {
 
         XCTAssertTrue(prompt.contains("**Active Style Profile:** Email"), "Prompt should include profile name")
         XCTAssertTrue(prompt.contains(#"{"app": "Mail", "window": "Inbox"}"#), "Prompt should include context JSON")
-        XCTAssertTrue(prompt.contains("CONTEXTUAL DATA"), "Prompt should include contextual data section")
+        XCTAssertTrue(prompt.contains("CONTEXTUAL GROUND TRUTH"), "Prompt should include contextual data section")
         XCTAssertTrue(prompt.contains("PRIME DIRECTIVE: THE SEPARATION OF POWERS"), "Prompt should include mode separation")
         XCTAssertTrue(prompt.contains("SCRIBE"), "Prompt should include scribe mode")
         XCTAssertTrue(prompt.contains("EDITOR"), "Prompt should include editor mode")
