@@ -10,7 +10,8 @@ public class FloatingHUDWindow: NSWindow {
         case preBuffering              // NEW: Waiting for voice
         case recording(profile: String, availableModes: [String])
         case inactivityPrompt          // NEW: "Still recording?" prompt
-        case processing
+        case transcribing              // Transcription phase
+        case refining                  // Refinement phase
         case success
         case error(message: String)
         case hidden
@@ -30,7 +31,9 @@ public class FloatingHUDWindow: NSWindow {
                 return p1 == p2 && m1 == m2
             case (.inactivityPrompt, .inactivityPrompt):
                 return true
-            case (.processing, .processing):
+            case (.transcribing, .transcribing):
+                return true
+            case (.refining, .refining):
                 return true
             case (.success, .success):
                 return true
@@ -50,6 +53,7 @@ public class FloatingHUDWindow: NSWindow {
     private let offsetFromCursor: CGFloat
     private let cursorPositionService: CursorPositionService
     public var onModeSelected: ((String) -> Void)?
+    public var onCancelRequested: (() -> Void)?
 
     // Audio level tracking for waveform visualization
     private var currentAudioLevel: Float = -120
@@ -89,10 +93,11 @@ public class FloatingHUDWindow: NSWindow {
     }
 
     private func updateInteractivity() {
-        // Only allow mouse events when recording (so user can click to change mode)
-        if case .recording = hudState {
+        // Allow mouse events during recording, transcribing, and refining (for mode selection and cancel button)
+        switch hudState {
+        case .recording, .transcribing, .refining:
             self.ignoresMouseEvents = false
-        } else {
+        default:
             self.ignoresMouseEvents = true
         }
     }
@@ -304,7 +309,8 @@ public class FloatingHUDWindow: NSWindow {
             state: hudState,
             audioLevel: currentAudioLevel,
             levelHistory: levelHistory,
-            onModeSelected: onModeSelected
+            onModeSelected: onModeSelected,
+            onCancelRequested: onCancelRequested
         ))
         self.contentView = hostingView
 
@@ -321,6 +327,7 @@ struct HUDContentView: View {
     let audioLevel: Float
     let levelHistory: [Float]
     let onModeSelected: ((String) -> Void)?
+    let onCancelRequested: (() -> Void)?
     @State private var showingModeMenu = false
 
     var body: some View {
@@ -366,6 +373,19 @@ struct HUDContentView: View {
                 }
 
                 Spacer()
+
+                // Cancel button for recording and processing states
+                if shouldShowCancelButton {
+                    Button(action: {
+                        onCancelRequested?()
+                    }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title3)
+                            .foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Cancel")
+                }
             }
 
             // Show waveform during preBuffering, recording, and inactivityPrompt states
@@ -407,6 +427,15 @@ struct HUDContentView: View {
         return false
     }
 
+    private var shouldShowCancelButton: Bool {
+        switch state {
+        case .recording, .transcribing, .refining:
+            return true
+        default:
+            return false
+        }
+    }
+
     private var icon: Image {
         switch state {
         case .preBuffering:
@@ -415,8 +444,10 @@ struct HUDContentView: View {
             return Image(systemName: "waveform.circle.fill")
         case .inactivityPrompt:
             return Image(systemName: "waveform.circle")    // NEW: Paused
-        case .processing:
-            return Image(systemName: "hourglass")
+        case .transcribing:
+            return Image(systemName: "waveform.and.mic")
+        case .refining:
+            return Image(systemName: "sparkles")
         case .success:
             return Image(systemName: "checkmark.circle.fill")
         case .error:
@@ -434,8 +465,10 @@ struct HUDContentView: View {
             return .red
         case .inactivityPrompt:
             return Color(red: 1.0, green: 0.65, blue: 0.0)  // NEW: Amber
-        case .processing:
+        case .transcribing:
             return .blue
+        case .refining:
+            return .purple
         case .success:
             return .green
         case .error:
@@ -453,8 +486,10 @@ struct HUDContentView: View {
             return .red.opacity(0.3)
         case .inactivityPrompt:
             return Color(red: 1.0, green: 0.65, blue: 0.0).opacity(0.3)  // NEW: Amber border
-        case .processing:
+        case .transcribing:
             return .blue.opacity(0.3)
+        case .refining:
+            return .purple.opacity(0.3)
         case .success:
             return .green.opacity(0.3)
         case .error:
@@ -472,8 +507,10 @@ struct HUDContentView: View {
             return "Listening..."
         case .inactivityPrompt:
             return "Still recording?"     // NEW
-        case .processing:
-            return "Thinking..."
+        case .transcribing:
+            return "Transcribing..."
+        case .refining:
+            return "Refining..."
         case .success:
             return "Done"
         case .error:
@@ -491,6 +528,10 @@ struct HUDContentView: View {
             return profile
         case .inactivityPrompt:
             return "Release Fn to stop"    // NEW
+        case .transcribing:
+            return "Converting speech to text"
+        case .refining:
+            return "Polishing output"
         case .error(let message):
             return message
         default:
@@ -576,11 +617,13 @@ struct WaveformView: View {
             state: .recording(profile: "Email", availableModes: ["Standard", "Email", "Code", "Chat"]),
             audioLevel: -35,
             levelHistory: [-50, -45, -40, -35, -30, -28, -35, -42, -50, -55, -45, -38, -32, -28, -25, -30, -38, -45, -50, -55],
-            onModeSelected: { _ in }
+            onModeSelected: { _ in },
+            onCancelRequested: { }
         )
-        HUDContentView(state: .processing, audioLevel: -60, levelHistory: [], onModeSelected: nil)
-        HUDContentView(state: .success, audioLevel: -60, levelHistory: [], onModeSelected: nil)
-        HUDContentView(state: .error(message: "Connection failed"), audioLevel: -60, levelHistory: [], onModeSelected: nil)
+        HUDContentView(state: .transcribing, audioLevel: -60, levelHistory: [], onModeSelected: nil, onCancelRequested: { })
+        HUDContentView(state: .refining, audioLevel: -60, levelHistory: [], onModeSelected: nil, onCancelRequested: { })
+        HUDContentView(state: .success, audioLevel: -60, levelHistory: [], onModeSelected: nil, onCancelRequested: nil)
+        HUDContentView(state: .error(message: "Connection failed"), audioLevel: -60, levelHistory: [], onModeSelected: nil, onCancelRequested: nil)
     }
     .padding(40)
     .background(Color.gray.opacity(0.1))

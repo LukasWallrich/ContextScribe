@@ -68,6 +68,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             self?.coordinator?.setModeOverride(modeName: modeName)
         }
 
+        // Connect HUD cancel button to coordinator
+        floatingHUD?.onCancelRequested = { [weak self] in
+            Task { @MainActor in
+                self?.coordinator?.cancelRecording()
+            }
+        }
+
         // Connect coordinator to HUD (menu bar icon remains static)
         coordinator?.onHUDStateChange = { [weak self] state in
             Task { @MainActor in

@@ -226,8 +226,9 @@ public final class DictationCoordinator: ObservableObject {
             try audioEngineService.startRecording(outputURL: recordingURL)
             currentRecordingURL = recordingURL
 
-            // Update HUD to show recording in progress with mode name
-            onHUDStateChange?(.recording(profile: modeName, availableModes: []))
+            // Update HUD to show recording in progress with mode name and available modes
+            let availableModeNames = modeManager?.modes.map { $0.name } ?? []
+            onHUDStateChange?(.recording(profile: modeName, availableModes: availableModeNames))
 
         } catch {
             lastError = error.localizedDescription
@@ -323,7 +324,7 @@ public final class DictationCoordinator: ObservableObject {
     private func processRecording(audioURL: URL) async {
         let startTime = Date()
         isProcessing = true
-        onHUDStateChange?(.processing)
+        onHUDStateChange?(.transcribing)
 
         logHandler?(DebugLog(event: "Processing Started", details: [:]))
         persistRecordingToDownloads(from: audioURL)
@@ -401,16 +402,36 @@ public final class DictationCoordinator: ObservableObject {
                 ]
             ))
 
-            // Transcribe and refine
-            let refinedText = try await transcriptionService.transcribeAndRefine(
+            // Phase 1: Transcribe
+            let rawText = try await transcriptionService.transcribe(
                 audioFile: audioURL,
-                language: language,
-                context: context,
-                model: refinementModel,
-                customFormattingRules: customFormattingRules,
-                customVocabulary: customVocabulary,
-                snippetExpansionRules: snippetRules
+                language: String(language.prefix(2)).lowercased()
             )
+
+            // Phase 2: Refine
+            onHUDStateChange?(.refining)
+            let refinedText: String
+            do {
+                refinedText = try await transcriptionService.refine(
+                    rawText: rawText,
+                    context: context,
+                    model: refinementModel,
+                    language: language,
+                    customFormattingRules: customFormattingRules,
+                    customVocabulary: customVocabulary,
+                    snippetExpansionRules: snippetRules
+                )
+            } catch {
+                // Fallback to raw text on refinement error
+                logHandler?(DebugLog(
+                    event: "Refinement Fallback",
+                    details: [
+                        "reason": "Error during refinement, returning raw text",
+                        "error": error.localizedDescription
+                    ]
+                ))
+                refinedText = rawText
+            }
 
             // Update request count
             requestCount += 1
