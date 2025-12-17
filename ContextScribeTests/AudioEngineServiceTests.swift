@@ -55,15 +55,15 @@ final class AudioEngineServiceTests: XCTestCase {
 
     func testStartRecordingWithoutPreBuffering() async {
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-\(UUID().uuidString).m4a")
+            .appendingPathComponent("test-\(UUID().uuidString).wav")
         defer { try? FileManager.default.removeItem(at: tempURL) }
 
         do {
             try service.startRecording(outputURL: tempURL)
-            XCTFail("Should throw noRecordingInProgress error")
+            XCTFail("Should throw recordingFailed error")
         } catch let error as AudioEngineService.AudioEngineError {
-            if case .noRecordingInProgress = error {
-                // Expected - must pre-buffer before recording
+            if case let .recordingFailed(message) = error {
+                XCTAssertEqual(message, "Not in pre-buffering state")
             } else {
                 XCTFail("Wrong error type: \(error)")
             }
@@ -100,7 +100,7 @@ final class AudioEngineServiceTests: XCTestCase {
     // MARK: - File Management Tests
 
     func testDeleteNonExistentRecording() {
-        let nonExistentURL = URL(fileURLWithPath: "/tmp/nonexistent-\(UUID().uuidString).m4a")
+        let nonExistentURL = URL(fileURLWithPath: "/tmp/nonexistent-\(UUID().uuidString).wav")
 
         // Should not crash when deleting non-existent file
         XCTAssertNoThrow(service.deleteRecording(at: nonExistentURL))
@@ -108,7 +108,7 @@ final class AudioEngineServiceTests: XCTestCase {
 
     func testDeleteExistingRecording() throws {
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-delete-\(UUID().uuidString).m4a")
+            .appendingPathComponent("test-delete-\(UUID().uuidString).wav")
 
         // Create a test file
         try Data().write(to: tempURL)
@@ -121,7 +121,7 @@ final class AudioEngineServiceTests: XCTestCase {
 
     func testFinalizeDoesNotDeleteFileOnDeinit() throws {
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-writer-\(UUID().uuidString).m4a")
+            .appendingPathComponent("test-writer-\(UUID().uuidString).wav")
 
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1) else {
             return XCTFail("Failed to create audio format")
@@ -210,7 +210,7 @@ final class AudioEngineServiceTests: XCTestCase {
         }
 
         let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("test-recording-\(UUID().uuidString).m4a")
+            .appendingPathComponent("test-recording-\(UUID().uuidString).wav")
 
         // Start pre-buffering
         do {
@@ -303,10 +303,10 @@ final class AudioEngineServiceTests: XCTestCase {
         }
 
         XCTAssertThrowsError(try service.startPreBuffering()) { error in
-            guard case let AudioEngineService.AudioEngineError.recordingFailed(message) = error else {
-                return XCTFail("Expected recordingFailed error, got \(error)")
+            guard case let AudioEngineService.AudioEngineError.engineInitializationFailed(message) = error else {
+                return XCTFail("Expected engineInitializationFailed error, got \(error)")
             }
-            XCTAssertEqual(message, "Audio engine already running")
+            XCTAssertEqual(message, "Already running")
         }
 
         // Clean up

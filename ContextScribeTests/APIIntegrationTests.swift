@@ -197,7 +197,7 @@ final class APIIntegrationTests: XCTestCase {
         // Create a minimal valid audio file for testing
         // This is a very short silence file
         let tempDir = FileManager.default.temporaryDirectory
-        let fileURL = tempDir.appendingPathComponent("test-audio-\(UUID().uuidString).m4a")
+        let fileURL = tempDir.appendingPathComponent("test-audio-\(UUID().uuidString).wav")
 
         // For proper testing, you would generate actual audio data
         // For now, we create an empty file (will likely fail transcription but tests the flow)

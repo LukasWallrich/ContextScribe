@@ -1,14 +1,10 @@
 import Foundation
 import AVFoundation
-import Combine
-import CoreAudio
-import AudioToolbox
 
-/// Service for capturing audio using AVAudioEngine with real-time processing
-/// Note: On macOS, we don't use AVAudioSession (it's iOS/watchOS/tvOS only)
-/// Instead, AVAudioEngine handles audio I/O directly
+/// Manages AVAudioEngine for recording with change handling
 public final class AudioEngineService: NSObject {
-    // MARK: - Errors
+
+    // MARK: - Error Types
 
     public enum AudioEngineError: LocalizedError {
         case microphonePermissionDenied
@@ -20,9 +16,9 @@ public final class AudioEngineService: NSObject {
         public var errorDescription: String? {
             switch self {
             case .microphonePermissionDenied:
-                return "Microphone permission denied. Please enable in System Settings."
+                return "Microphone permission denied or disabled"
             case .engineInitializationFailed(let reason):
-                return "Audio engine initialization failed: \(reason)"
+                return "Engine init failed: \(reason)"
             case .recordingFailed(let reason):
                 return "Recording failed: \(reason)"
             case .noRecordingInProgress:
@@ -33,374 +29,264 @@ public final class AudioEngineService: NSObject {
         }
     }
 
-    // MARK: - Properties
-
-    private var audioEngine = AVAudioEngine()
-    private let engineQueue = DispatchQueue(label: "ContextScribe.AudioEngineService.engineQueue")
-    private var captureMixer: AVAudioMixerNode?
-    private var captureFormat: AVAudioFormat?
-    private var firstBufferWaiter: DispatchSemaphore?
-    private var audioFileWriter: AudioFileWriter?
-    private var circularBuffer: CircularAudioBuffer?
-    private var recordingURL: URL?
-    private var isRecording = false
-    private var isPreBuffering = false
-    private var recordingStartTime: Date?
-    private var hasReceivedAudioBuffer = false
-    private var hasLoggedAudioLevel = false
-    private var hasLoggedWriteError = false
-    private var maxObservedLevel: Float = -120
-    private var bufferCount: Int = 0
-    private let lock = NSLock()
+    // MARK: - Public Properties
 
     public private(set) var currentAudioLevel: Float = -120
     public var logHandler: ((DebugLog) -> Void)?
 
-    /// Returns true if actively recording to file (not just pre-buffering)
     public var isActivelyRecording: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return isRecording && audioFileWriter != nil
+        return isRecording
     }
 
-    /// Returns true if the AVAudioEngine is running
     public var isEngineRunning: Bool {
-        return audioEngine.isRunning
+        engineQueue.sync {
+            return audioEngine?.isRunning ?? false
+        }
     }
 
-    /// Returns true if in pre-buffering phase (waiting for voice)
     public var isInPreBuffering: Bool {
         lock.lock()
         defer { lock.unlock() }
-        return isPreBuffering && !isRecording
+        return isPreBuffering
+    }
+
+    // MARK: - Private Properties
+
+    private var audioEngine: AVAudioEngine?
+    private let engineQueue = DispatchQueue(label: "com.contextscribe.audioengine", qos: .userInitiated)
+    private let lock = NSLock()
+
+    // State flags
+    private var isPreBuffering = false
+    private var isRecording = false
+    private var hasReceivedAudioBuffer = false
+    private var hasLoggedAudioLevel = false
+    private var hasLoggedWriteError = false
+    private var isHandlingConfigurationChange = false
+
+    // Audio components
+    private var audioFileWriter: AudioFileWriter?
+    private var recordingStartTime: Date?
+    private var maxObservedLevel: Float = -120
+    private var bufferCount: Int64 = 0
+
+    // Format conversion + writing (off the audio thread)
+    private let processingQueue = DispatchQueue(label: "com.contextscribe.audioengine.processing", qos: .userInitiated)
+    private lazy var targetFormat: AVAudioFormat = {
+        // Stable upload format: 16kHz mono PCM (Int16).
+        return AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
+    }()
+
+    // Access on `processingQueue` only
+    private var converter: AVAudioConverter?
+    private var converterInputSignature: String?
+
+    // Async coordination
+    private var firstBufferWaiter: DispatchSemaphore?
+
+    // MARK: - Initialization
+
+    public override init() {
+        super.init()
+
+        // Register for configuration change notifications
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleConfigurationChange(_:)),
+            name: .AVAudioEngineConfigurationChange,
+            object: nil
+        )
+    }
+
+    /// Check if engine is still running after a delay
+    private func monitorEngineHealth() {
+        engineQueue.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self = self, let engine = self.audioEngine else { return }
+
+            if !engine.isRunning {
+                self.logHandler?(DebugLog(
+                    event: "Engine Stopped Unexpectedly",
+                    details: [
+                        "was_pre_buffering": String(self.isPreBuffering),
+                        "was_recording": String(self.isRecording)
+                    ]
+                ))
+            }
+        }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+        cancelRecording()
     }
 
     // MARK: - Public Methods
 
-    /// Checks if microphone permission is granted
+    /// Checks microphone permission
     public func checkMicrophonePermission() async -> Bool {
-        switch AVCaptureDevice.authorizationStatus(for: .audio) {
-        case .authorized:
-            return true
-        case .notDetermined:
-            return await AVCaptureDevice.requestAccess(for: .audio)
-        default:
-            return false
+        return await withCheckedContinuation { continuation in
+            AVCaptureDevice.requestAccess(for: .audio) { granted in
+                continuation.resume(returning: granted)
+            }
         }
     }
 
-    /// Starts pre-buffering audio (first phase of recording)
-    /// - Parameter preferredDeviceID: Optional device ID for audio input
-    /// - Throws: AudioEngineError if initialization fails
+    /// Starts the audio engine and installs a tap (no audio is stored; legacy "pre-buffer" state is just warm-up).
+    /// - Parameter preferredDeviceID: Ignored (device selection disabled for reliability)
     public func startPreBuffering(preferredDeviceID: String? = nil) throws {
-        try engineQueue.sync {
-            lock.lock()
-            let alreadyRunning = isPreBuffering || isRecording
-            lock.unlock()
-            guard !alreadyRunning else {
-                throw AudioEngineError.recordingFailed("Audio engine already running")
-            }
-
-            // Determine target device UID
-            let targetDeviceUID: String
-            if let preferred = preferredDeviceID {
-                targetDeviceUID = preferred
-            } else {
-                guard let defaultUID = getCurrentInputDeviceUID() else {
-                    throw AudioEngineError.engineInitializationFailed("Could not determine default input device")
-                }
-                targetDeviceUID = defaultUID
-            }
-
-            guard let audioDeviceID = getAudioDeviceID(from: targetDeviceUID) else {
-                throw AudioEngineError.engineInitializationFailed("Could not find AudioDeviceID for \(targetDeviceUID)")
-            }
-
-            if let isAlive = isDeviceAlive(audioDeviceID), !isAlive {
-                throw AudioEngineError.engineInitializationFailed("Selected input device is not alive")
-            }
-
-            lock.lock()
-            circularBuffer = nil
-            captureMixer = nil
-            captureFormat = nil
-            firstBufferWaiter = nil
-            currentAudioLevel = -120
-            hasReceivedAudioBuffer = false
-            hasLoggedAudioLevel = false
-            maxObservedLevel = -120
-            bufferCount = 0
-            audioFileWriter = nil
-            recordingURL = nil
-            isPreBuffering = true
-            isRecording = false
-            recordingStartTime = nil
-            lock.unlock()
-
-            var lastError: Error?
-            teardownEngine(audioEngine)
-
-            // Rebuild a fresh engine per start to avoid stale node/device state after route changes.
-            for attempt in 1...3 {
-                let engine = AVAudioEngine()
-                let inputNode = engine.inputNode
-                let captureMixer = AVAudioMixerNode()
-                engine.attach(captureMixer)
-
-                // Voice Processing (Noise Cancellation)
-                if #available(macOS 10.15, *) {
-                    logHandler?(DebugLog(
-                        event: "Voice Processing Status",
-                        details: ["enabled": inputNode.isVoiceProcessingEnabled ? "true" : "false"]
-                    ))
-                }
-
-                do {
-                    let firstBufferSemaphore = DispatchSemaphore(value: 0)
-                    lock.lock()
-                    self.firstBufferWaiter = firstBufferSemaphore
-                    hasReceivedAudioBuffer = false
-                    bufferCount = 0
-                    lock.unlock()
-
-                    try setCurrentDevice(audioDeviceID, on: inputNode)
-
-                    // Ensure the input is part of an active render chain.
-                    engine.connect(inputNode, to: captureMixer, format: nil)
-                    engine.connect(captureMixer, to: engine.mainMixerNode, format: nil)
-                    engine.mainMixerNode.outputVolume = 0
-
-                    // Install tap BEFORE starting the engine so input chain initialization failures surface
-                    // as thrown Errors from `start()`, rather than uncaught NSExceptions later.
-                    setupAudioTap(on: captureMixer)
-
-                    engine.prepare()
-                    try engine.start()
-                    guard engine.isRunning else {
-                        throw AudioEngineError.engineInitializationFailed("Engine start returned but engine is not running")
-                    }
-
-                    let gotFirstBuffer = firstBufferSemaphore.wait(timeout: .now() + 0.5) == .success
-                    guard gotFirstBuffer else {
-                        throw AudioEngineError.engineInitializationFailed("No audio buffers received after start")
-                    }
-
-                    // Swap in the successfully started engine (the previous engine was already torn down
-                    // before attempting to start a new one).
-                    audioEngine = engine
-                    self.captureMixer = captureMixer
-
-                    let format = captureMixer.outputFormat(forBus: 0)
-                    lock.lock()
-                    if captureFormat == nil, format.sampleRate > 0 {
-                        captureFormat = format
-                    }
-                    lock.unlock()
-
-                    lock.lock()
-                    if circularBuffer == nil, format.sampleRate > 0 {
-                        circularBuffer = CircularAudioBuffer(
-                            duration: AppConfig.Audio.preBufferDuration,
-                            sampleRate: Float(format.sampleRate)
-                        )
-                    }
-                    lock.unlock()
-
-                    let systemDefaultInputUID = getCurrentInputDeviceUID()
-                    logHandler?(DebugLog(
-                        event: "Audio Engine Started",
-                        details: [
-                            "target_device_uid": targetDeviceUID,
-                            "system_default_input_uid": systemDefaultInputUID ?? "Unknown",
-                            "voice_processing": inputNode.isVoiceProcessingEnabled ? "true" : "false",
-                            "sample_rate": "\(format.sampleRate)",
-                            "channels": "\(format.channelCount)",
-                            "engine_running": String(audioEngine.isRunning),
-                            "attempt": "\(attempt)"
-                        ]
-                    ))
-                    return
-                } catch {
-                    lastError = error
-                    lock.lock()
-                    firstBufferWaiter = nil
-                    lock.unlock()
-                    teardownEngine(engine)
-                    if attempt < 3 {
-                        Thread.sleep(forTimeInterval: 0.1 * Double(attempt))
-                    }
-                }
-            }
-
-            lock.lock()
-            isPreBuffering = false
-            isRecording = false
-            lock.unlock()
-
-            throw AudioEngineError.engineInitializationFailed(
-                "Engine failed to start: \(lastError?.localizedDescription ?? "unknown")"
-            )
-        }
-    }
-
-    /// Starts formal recording (flushes pre-buffer and begins file writing)
-    /// - Parameter outputURL: URL where the m4a file will be saved
-    /// - Throws: AudioEngineError if recording fails
-    public func startRecording(outputURL: URL) throws {
         lock.lock()
-        defer { lock.unlock() }
-
-        guard isPreBuffering else {
-            throw AudioEngineError.noRecordingInProgress
+        guard !isPreBuffering && !isRecording else {
+            lock.unlock()
+            throw AudioEngineError.engineInitializationFailed("Already running")
         }
-
-        // Get and validate the input format
-        let inputFormat = circularBuffer?.getFormat()
-            ?? captureFormat
-            ?? audioEngine.inputNode.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0 else {
-            throw AudioEngineError.recordingFailed(
-                "Invalid audio format for recording: sampleRate = \(inputFormat.sampleRate)"
-            )
-        }
-
-        // Remove existing file
-        try? FileManager.default.removeItem(at: outputURL)
-
-        // Create file writer
-        let fileWriter = try AudioFileWriter(outputURL: outputURL, format: inputFormat)
-        self.audioFileWriter = fileWriter
-        self.recordingURL = outputURL
-        self.hasLoggedWriteError = false
-
-        // Flush pre-buffer and write to file
-        if let buffer = circularBuffer {
-            let bufferedSamples = buffer.flush()
-            for bufferedBuffer in bufferedSamples {
-                try fileWriter.write(bufferedBuffer)
-            }
-        }
-
-        // Transition out of pre-buffering state now that we're recording to file
-        isPreBuffering = false
-        isRecording = true
-        recordingStartTime = Date()
-
-        logHandler?(DebugLog(
-            event: "Audio Engine Recording Started",
-            details: [
-                "output_file": outputURL.lastPathComponent,
-                "buffered_frames": "\(circularBuffer?.totalFrames ?? 0)",
-                "buffer_count": "\(circularBuffer?.bufferCount ?? 0)"
-            ]
-        ))
-    }
-
-    /// Stops recording and finalizes the audio file
-    /// - Parameter completion: Called with the file URL when done
-    public func stopRecording(completion: @escaping (Result<URL, Error>) -> Void) {
-        lock.lock()
-        let fileWriter = audioFileWriter
-        let recordURL = recordingURL
         lock.unlock()
 
-        guard let writer = fileWriter, recordURL != nil else {
+        try engineQueue.sync {
+            // Reset state
+            audioFileWriter = nil
+            hasReceivedAudioBuffer = false
+            hasLoggedAudioLevel = false
+            hasLoggedWriteError = false
+            currentAudioLevel = -120
+            maxObservedLevel = -120
+            bufferCount = 0
+            resetConverter()
+
+            // Configure and start engine
+            try configureEngine()
+            try startEngineInternal()
+
+            // Install audio tap
+            guard let engine = audioEngine else {
+                throw AudioEngineError.engineInitializationFailed("Engine is nil")
+            }
+            setupAudioTap(on: engine.inputNode)
+
+            // Mark pre-buffering active
+            lock.lock()
+            isPreBuffering = true
+            lock.unlock()
+
+            logHandler?(DebugLog(
+                event: "Pre-Buffering Started",
+                details: [
+                    "device_id": "System Default",
+                    "engine_running": String(engine.isRunning)
+                ]
+            ))
+
+            // Wait for first buffer (with timeout)
+            firstBufferWaiter = DispatchSemaphore(value: 0)
+
+            // Monitor engine health
+            monitorEngineHealth()
+        }
+
+        // Wait for first buffer outside engineQueue to avoid deadlock
+        if let waiter = firstBufferWaiter {
+            let timeout = DispatchTime.now() + .seconds(2)
+            if waiter.wait(timeout: timeout) == .timedOut {
+                logHandler?(DebugLog(
+                    event: "Pre-Buffering Warning",
+                    details: ["message": "No audio buffer received within 2 seconds"]
+                ))
+            }
+            firstBufferWaiter = nil
+        }
+    }
+
+    /// Starts recording to file (converts mic input to a stable PCM format and writes off the audio thread)
+    /// - Parameter outputURL: File URL to write to
+    public func startRecording(outputURL: URL) throws {
+        lock.lock()
+        guard isPreBuffering else {
+            lock.unlock()
+            throw AudioEngineError.recordingFailed("Not in pre-buffering state")
+        }
+        guard !isRecording else {
+            lock.unlock()
+            throw AudioEngineError.recordingFailed("Already recording")
+        }
+        lock.unlock()
+
+        engineQueue.sync {
+            do {
+                // Create file writer (buffers are converted to `targetFormat` before writing)
+                let writer = try AudioFileWriter(outputURL: outputURL, format: targetFormat)
+                audioFileWriter = writer
+
+                // Mark recording active
+                lock.lock()
+                isRecording = true
+                isPreBuffering = false
+                recordingStartTime = Date()
+                lock.unlock()
+
+                logHandler?(DebugLog(
+                    event: "Recording Started",
+                    details: ["file": outputURL.lastPathComponent]
+                ))
+            } catch {
+                logHandler?(DebugLog(
+                    event: "Recording Start Failed",
+                    details: ["error": error.localizedDescription]
+                ))
+            }
+        }
+    }
+
+    /// Stops recording and finalizes the file
+    /// - Parameter completion: Completion handler with result
+    public func stopRecording(completion: @escaping (Result<URL, Error>) -> Void) {
+        lock.lock()
+        let wasRecording = isRecording
+        let writer = audioFileWriter
+        isRecording = false
+        isPreBuffering = false
+        audioFileWriter = nil
+        lock.unlock()
+
+        guard wasRecording, let writer = writer else {
             completion(.failure(AudioEngineError.noRecordingInProgress))
             return
         }
 
-        // Stop audio engine BEFORE finalizing file to ensure clean state
-        stopAudioEngine()
+        engineQueue.async { [weak self] in
+            self?.drainProcessing()
+            self?.stopAudioEngine()
 
-        lock.lock()
-        let didReceiveAnyAudio = hasReceivedAudioBuffer
-        lock.unlock()
-
-        // Finalize the file
-        writer.finalize { result in
-            self.lock.lock()
-            self.isRecording = false
-            self.isPreBuffering = false
-            self.recordingStartTime = nil
-            self.hasReceivedAudioBuffer = false
-            self.hasLoggedAudioLevel = false
-            self.maxObservedLevel = -120
-            self.bufferCount = 0
-            self.audioFileWriter = nil
-            self.recordingURL = nil
-            self.lock.unlock()
-
-            // Log file presence after finalize for debugging
-            let exists = FileManager.default.fileExists(atPath: recordURL?.path ?? "")
-            let size = (try? FileManager.default
-                .attributesOfItem(atPath: recordURL?.path ?? "")[.size] as? NSNumber)?
-                .intValue ?? 0
-            self.logHandler?(DebugLog(
-                event: "Recording Finalized",
-                details: [
-                    "path": recordURL?.path ?? "nil",
-                    "exists": String(exists),
-                    "size_bytes": "\(size)"
-                ]
-            ))
-
-            // Ensure the finalized file is usable; otherwise surface an error immediately
-            let resolvedResult: Result<URL, Error>
-            switch result {
-            case .success(let url):
-                if exists && size > 0 && didReceiveAnyAudio {
-                    resolvedResult = .success(url)
-                } else {
-                    resolvedResult = .failure(AudioEngineError.recordingFailed("No audio captured"))
-                }
-            case .failure:
-                resolvedResult = result
+            writer.finalize { result in
+                completion(result)
             }
-
-            completion(resolvedResult)
         }
     }
 
-    /// Cancels recording and stops the audio engine
+    /// Cancels recording without saving
     public func cancelRecording() {
         lock.lock()
-        let fileWriter = audioFileWriter
-        let urlToDelete = recordingURL
-        audioFileWriter = nil
-        recordingURL = nil
+        let writer = audioFileWriter
         isRecording = false
         isPreBuffering = false
-        recordingStartTime = nil
-        hasReceivedAudioBuffer = false
-        hasLoggedAudioLevel = false
-        maxObservedLevel = -120
-        bufferCount = 0
-        circularBuffer = nil
+        audioFileWriter = nil
         lock.unlock()
 
-        fileWriter?.cancel()
-        stopAudioEngine()
-
-        if let urlToDelete {
-            try? FileManager.default.removeItem(at: urlToDelete)
+        engineQueue.sync {
+            drainProcessing()
+            stopAudioEngine()
         }
+
+        writer?.cancel()
     }
 
-    /// Gets the current audio level in decibels
-    /// - Returns: Current level in dB
+    /// Gets current audio level in dB
     public func getCurrentAudioLevel() -> Float? {
-        lock.lock()
-        defer { lock.unlock() }
-
-        // Return the level calculated in processAudioBuffer
-        guard isPreBuffering || isRecording else {
-            return nil
-        }
-        return currentAudioLevel
+        let level = currentAudioLevel
+        return level > -120 ? level : nil
     }
 
-    /// Gets the current recording duration
-    /// - Returns: Duration in seconds
+    /// Gets recording duration
     public func getRecordingDuration() -> TimeInterval {
         lock.lock()
         let startTime = recordingStartTime
@@ -414,7 +300,7 @@ public final class AudioEngineService: NSObject {
         return Date().timeIntervalSince(start)
     }
 
-    /// Returns the loudest level observed since the current pre-buffer/recording started
+    /// Returns the loudest level observed
     public func getMaxObservedLevel() -> Float {
         lock.lock()
         let value = maxObservedLevel
@@ -427,35 +313,167 @@ public final class AudioEngineService: NSObject {
         try? FileManager.default.removeItem(at: url)
     }
 
-    deinit {
-        cancelRecording()
+    // MARK: - Private Methods
+
+    @objc private func handleConfigurationChange(_ notification: Notification) {
+        engineQueue.async { [weak self] in
+            guard let self = self else { return }
+
+            // Guard against concurrent handling
+            guard !self.isHandlingConfigurationChange else { return }
+            self.isHandlingConfigurationChange = true
+            defer { self.isHandlingConfigurationChange = false }
+
+            // Check if we're actively using the engine
+            self.lock.lock()
+            let isActive = self.isPreBuffering || self.isRecording
+            self.lock.unlock()
+
+            guard isActive else {
+                // Ignore configuration changes when not recording
+                return
+            }
+
+            self.logHandler?(DebugLog(
+                event: "Audio Configuration Change Detected",
+                details: ["engine_running": String(self.audioEngine?.isRunning ?? false)]
+            ))
+
+            // Device selection is disabled; always restart if we're active.
+            self.restartEngine()
+        }
     }
 
-    // MARK: - Private Methods
+    private func restartEngine() {
+        guard let engine = audioEngine else { return }
+
+        lock.lock()
+        let wasPreBuffering = isPreBuffering
+        let wasRecording = isRecording
+        lock.unlock()
+
+        // Stop and reset
+        teardownEngine(engine)
+        resetConverter()
+
+        // Small delay for hardware to settle
+        Thread.sleep(forTimeInterval: 0.1)
+
+        // Reconfigure and restart
+        do {
+            try configureEngine()
+            try startEngineInternal()
+
+            // Restore audio tap
+            if let newEngine = audioEngine {
+                setupAudioTap(on: newEngine.inputNode)
+            }
+
+            logHandler?(DebugLog(
+                event: "Engine Restarted After Config Change",
+                details: [
+                    "pre_buffering": String(wasPreBuffering),
+                    "recording": String(wasRecording)
+                ]
+            ))
+        } catch {
+            logHandler?(DebugLog(
+                event: "Engine Restart Failed",
+                details: ["error": error.localizedDescription]
+            ))
+        }
+    }
+
+    private func configureEngine() throws {
+        let engine = AVAudioEngine()
+        self.audioEngine = engine
+
+        let inputNode = engine.inputNode
+        let inputFormat = inputNode.inputFormat(forBus: 0)
+        let outputFormat = inputNode.outputFormat(forBus: 0)
+
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else {
+            throw AudioEngineError.engineInitializationFailed("Invalid input format")
+        }
+
+        logHandler?(DebugLog(
+            event: "Input Format",
+            details: [
+                "input_sample_rate": String(inputFormat.sampleRate),
+                "input_channels": String(inputFormat.channelCount),
+                "input_interleaved": String(inputFormat.isInterleaved),
+                "output_sample_rate": String(outputFormat.sampleRate),
+                "output_channels": String(outputFormat.channelCount),
+                "output_interleaved": String(outputFormat.isInterleaved)
+            ]
+        ))
+    }
+
+    private func startEngineInternal(retryCount: Int = 0) throws {
+        guard let engine = audioEngine else {
+            throw AudioEngineError.engineInitializationFailed("No engine")
+        }
+
+        do {
+            try engine.start()
+            logHandler?(DebugLog(
+                event: "Engine Started Successfully",
+                details: [
+                    "running": String(engine.isRunning),
+                    "attempt": String(retryCount + 1)
+                ]
+            ))
+        } catch {
+            logHandler?(DebugLog(
+                event: "Engine Start Failed",
+                details: [
+                    "error": error.localizedDescription,
+                    "attempt": String(retryCount + 1)
+                ]
+            ))
+
+            if retryCount < 3 {
+                let delay = 0.1 * Double(retryCount + 1)
+                logHandler?(DebugLog(
+                    event: "Engine Start Retry",
+                    details: [
+                        "attempt": String(retryCount + 2),
+                        "delay": String(format: "%.1fs", delay)
+                    ]
+                ))
+                Thread.sleep(forTimeInterval: delay)
+                try startEngineInternal(retryCount: retryCount + 1)
+            } else {
+                throw AudioEngineError.engineInitializationFailed(error.localizedDescription)
+            }
+        }
+    }
 
     private func setupAudioTap(on node: AVAudioNode) {
         node.removeTap(onBus: 0)
-        node.installTap(onBus: 0, bufferSize: 4096, format: nil) { [weak self] buffer, _ in
-            self?.processAudioBuffer(buffer)
+
+        logHandler?(DebugLog(
+            event: "Installing Audio Tap",
+            details: ["buffer_size": "1024"]
+        ))
+
+        // Pass nil format to inherit native format
+        node.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
+            self?.handleTapBuffer(buffer)
         }
+
+        logHandler?(DebugLog(
+            event: "Audio Tap Installed",
+            details: ["success": "true"]
+        ))
     }
 
-    private func processAudioBuffer(_ buffer: AVAudioPCMBuffer) {
+    private func handleTapBuffer(_ buffer: AVAudioPCMBuffer) {
+        var writer: AudioFileWriter?
+        var copiedBuffer: AVAudioPCMBuffer?
+
         lock.lock()
-        defer { lock.unlock() }
 
-        if captureFormat == nil, buffer.format.sampleRate > 0 {
-            captureFormat = buffer.format
-        }
-
-        if isPreBuffering, circularBuffer == nil, buffer.format.sampleRate > 0 {
-            circularBuffer = CircularAudioBuffer(
-                duration: AppConfig.Audio.preBufferDuration,
-                sampleRate: Float(buffer.format.sampleRate)
-            )
-        }
-
-        // Increment buffer counter
         bufferCount += 1
 
         if !hasReceivedAudioBuffer {
@@ -472,18 +490,28 @@ public final class AudioEngineService: NSObject {
             ))
         }
 
-        // Update current level
-        if let channelData = buffer.floatChannelData, buffer.frameLength > 0 {
-            var sumSquares: Float = 0
-            let count = min(Int(buffer.frameLength), 512)
-
-            for i in 0..<count {
-                let sample = channelData[0][i]
-                sumSquares += sample * sample
+        // Calculate RMS level (float preferred; fall back to int16)
+        if buffer.frameLength > 0 {
+            if let channelData = buffer.floatChannelData {
+                var sumSquares: Float = 0
+                let count = min(Int(buffer.frameLength), 512)
+                for i in 0..<count {
+                    let sample = channelData[0][i]
+                    sumSquares += sample * sample
+                }
+                let rms = sqrt(sumSquares / Float(count))
+                currentAudioLevel = 20 * log10(max(rms, 0.00001))
+            } else if let int16Data = buffer.int16ChannelData {
+                var sumSquares: Float = 0
+                let count = min(Int(buffer.frameLength), 512)
+                for i in 0..<count {
+                    let sample = Float(int16Data[0][i]) / Float(Int16.max)
+                    sumSquares += sample * sample
+                }
+                let rms = sqrt(sumSquares / Float(count))
+                currentAudioLevel = 20 * log10(max(rms, 0.00001))
             }
 
-            let rms = sqrt(sumSquares / Float(count))
-            currentAudioLevel = 20 * log10(max(rms, 0.00001))
             maxObservedLevel = max(maxObservedLevel, currentAudioLevel)
 
             if !hasLoggedAudioLevel {
@@ -498,60 +526,110 @@ public final class AudioEngineService: NSObject {
             }
         }
 
-        // Log buffer flow every 50 buffers (~1 second at 48kHz with 4096 buffer size)
-        if isPreBuffering && bufferCount % 50 == 0 {
+        if isRecording, let activeWriter = audioFileWriter {
+            writer = activeWriter
+            copiedBuffer = copyPCMBuffer(buffer)
+        }
+
+        lock.unlock()
+
+        guard let writer, let copiedBuffer else { return }
+
+        processingQueue.async { [weak self] in
+            self?.convertAndWrite(copiedBuffer, to: writer)
+        }
+    }
+
+    private func copyPCMBuffer(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameCapacity) else {
+            return nil
+        }
+        copy.frameLength = buffer.frameLength
+
+        let src = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: buffer.audioBufferList))
+        let dst = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+        let count = min(src.count, dst.count)
+
+        for i in 0..<count {
+            guard let srcData = src[i].mData, let dstData = dst[i].mData else { continue }
+            memcpy(dstData, srcData, Int(src[i].mDataByteSize))
+            dst[i].mDataByteSize = src[i].mDataByteSize
+        }
+
+        return copy
+    }
+
+    private func convertAndWrite(_ buffer: AVAudioPCMBuffer, to writer: AudioFileWriter) {
+        let signature = formatSignature(buffer.format)
+        if converter == nil || converterInputSignature != signature {
+            converter = AVAudioConverter(from: buffer.format, to: targetFormat)
+            converterInputSignature = signature
+        }
+
+        guard let converter else {
             logHandler?(DebugLog(
-                event: "Pre-Buffer Flow Check",
-                details: [
-                    "buffers_received": "\(bufferCount)",
-                    "total_frames": "\(circularBuffer?.totalFrames ?? 0)",
-                    "buffer_count": "\(circularBuffer?.bufferCount ?? 0)",
-                    "current_level_db": String(format: "%.1f", currentAudioLevel),
-                    "max_level_db": String(format: "%.1f", maxObservedLevel),
-                    "frame_length": "\(buffer.frameLength)"
-                ]
+                event: "Audio Convert Failed",
+                details: ["error": "Could not create AVAudioConverter"]
             ))
+            return
         }
 
-        // Write to circular buffer if pre-buffering
-        if isPreBuffering {
-            circularBuffer?.write(buffer)
+        let ratio = targetFormat.sampleRate / max(buffer.format.sampleRate, 1)
+        let outputFrameCapacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
+
+        guard let converted = AVAudioPCMBuffer(
+            pcmFormat: targetFormat,
+            frameCapacity: max(outputFrameCapacity, 1)
+        ) else { return }
+
+        var error: NSError?
+        converter.convert(to: converted, error: &error) { _, outStatus in
+            outStatus.pointee = .haveData
+            return buffer
         }
 
-        // Write to file if recording
-        if isRecording, let fileWriter = audioFileWriter {
-            do {
-                try fileWriter.write(buffer)
-            } catch {
-                if !hasLoggedWriteError {
-                    hasLoggedWriteError = true
-                    logHandler?(DebugLog(
-                        event: "Audio File Write Failed",
-                        details: ["error": error.localizedDescription]
-                    ))
-                }
-            }
+        if let error {
+            logOnceWriteError(event: "Audio Convert Failed", message: error.localizedDescription)
+            return
         }
+
+        do {
+            try writer.write(converted)
+        } catch {
+            logOnceWriteError(event: "Audio File Write Failed", message: error.localizedDescription)
+        }
+    }
+
+    private func formatSignature(_ format: AVAudioFormat) -> String {
+        "\(format.sampleRate)|\(format.channelCount)|\(format.commonFormat.rawValue)|\(format.isInterleaved)"
+    }
+
+    private func logOnceWriteError(event: String, message: String) {
+        lock.lock()
+        let shouldLog = !hasLoggedWriteError
+        if shouldLog {
+            hasLoggedWriteError = true
+        }
+        lock.unlock()
+
+        guard shouldLog else { return }
+        logHandler?(DebugLog(event: event, details: ["error": message]))
+    }
+
+    private func resetConverter() {
+        processingQueue.sync {
+            converter = nil
+            converterInputSignature = nil
+        }
+    }
+
+    private func drainProcessing() {
+        processingQueue.sync { }
     }
 
     private func stopAudioEngine() {
-        engineQueue.sync {
-            teardownEngine(audioEngine)
-        }
-    }
-
-    /// Completely resets the audio engine to a clean state
-    private func resetAudioEngineCompletely() {
-        engineQueue.sync {
-            teardownEngine(audioEngine)
-            audioEngine = AVAudioEngine()
-        }
-
-        // 4. Clear our state
-        circularBuffer = nil
-        currentAudioLevel = -120
-        hasReceivedAudioBuffer = false
-        hasLoggedAudioLevel = false
+        guard let engine = audioEngine else { return }
+        teardownEngine(engine)
     }
 
     private func teardownEngine(_ engine: AVAudioEngine) {
@@ -564,137 +642,5 @@ public final class AudioEngineService: NSObject {
             engine.stop()
         }
         engine.reset()
-    }
-
-    private func setCurrentDevice(_ deviceID: AudioDeviceID, on inputNode: AVAudioInputNode) throws {
-        guard let audioUnit = inputNode.audioUnit else {
-            throw AudioEngineError.engineInitializationFailed("Could not access AudioUnit")
-        }
-
-        var mutableDeviceID = deviceID
-        let error = AudioUnitSetProperty(
-            audioUnit,
-            kAudioOutputUnitProperty_CurrentDevice,
-            kAudioUnitScope_Global,
-            0,
-            &mutableDeviceID,
-            UInt32(MemoryLayout<AudioDeviceID>.size)
-        )
-
-        guard error == noErr else {
-            throw AudioEngineError.engineInitializationFailed("Failed to set device: \(error)")
-        }
-    }
-
-    private func isDeviceAlive(_ deviceID: AudioDeviceID) -> Bool? {
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceIsAlive,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var alive: UInt32 = 0
-        var size = UInt32(MemoryLayout<UInt32>.size)
-        let error = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &size, &alive)
-        guard error == noErr else { return nil }
-        return alive != 0
-    }
-
-    /// Gets the UID of the current default input device from Core Audio
-    /// - Returns: The device UID string, or nil if unable to query
-    private func getCurrentInputDeviceUID() -> String? {
-        var deviceAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultInputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-
-        var deviceID: AudioDeviceID = 0
-        var dataSize = UInt32(MemoryLayout<AudioDeviceID>.size)
-        let error = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &deviceAddress,
-            0,
-            nil,
-            &dataSize,
-            &deviceID
-        )
-
-        guard error == noErr else { return nil }
-
-        // Get the UID of this device
-        var uidAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyDeviceUID,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-
-        var uid: CFString?
-        var uidSize = UInt32(MemoryLayout<CFString?>.size)
-        let uidError = withUnsafeMutablePointer(to: &uid) { uidPointer in
-            AudioObjectGetPropertyData(deviceID, &uidAddress, 0, nil, &uidSize, uidPointer)
-        }
-
-        guard uidError == noErr, let uid else {
-            return nil
-        }
-
-        return uid as String
-    }
-
-    /// Converts a AVCaptureDevice uniqueID to a Core Audio AudioDeviceID
-    /// - Parameter uniqueID: The AVCaptureDevice's uniqueID
-    /// - Returns: The corresponding AudioDeviceID, or nil if not found
-    private func getAudioDeviceID(from uniqueID: String) -> AudioDeviceID? {
-        var deviceAddress = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDevices,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-
-        var dataSize: UInt32 = 0
-        var error = AudioObjectGetPropertyDataSize(
-            AudioObjectID(kAudioObjectSystemObject),
-            &deviceAddress,
-            0,
-            nil,
-            &dataSize
-        )
-
-        guard error == noErr else { return nil }
-
-        let deviceCount = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
-        var deviceIDs = [AudioDeviceID](repeating: 0, count: deviceCount)
-
-        error = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &deviceAddress,
-            0,
-            nil,
-            &dataSize,
-            &deviceIDs
-        )
-
-        guard error == noErr else { return nil }
-
-        // Find the device whose UID matches the uniqueID
-        for deviceID in deviceIDs {
-            var uidAddress = AudioObjectPropertyAddress(
-                mSelector: kAudioDevicePropertyDeviceUID,
-                mScope: kAudioObjectPropertyScopeGlobal,
-                mElement: kAudioObjectPropertyElementMain
-            )
-
-            var uid: CFString?
-            var uidSize = UInt32(MemoryLayout<CFString?>.size)
-            error = withUnsafeMutablePointer(to: &uid) { uidPointer in
-                AudioObjectGetPropertyData(deviceID, &uidAddress, 0, nil, &uidSize, uidPointer)
-            }
-
-            if error == noErr, let uid, uid as String == uniqueID {
-                    return deviceID
-            }
-        }
-
-        return nil
     }
 }

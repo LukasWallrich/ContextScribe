@@ -413,7 +413,7 @@ public final class TranscriptionService {
         // Add file
         body.append("--\(boundary)\r\n")
         body.append("Content-Disposition: form-data; name=\"file\"; filename=\"\(fileURL.lastPathComponent)\"\r\n")
-        body.append("Content-Type: audio/m4a\r\n\r\n")
+        body.append("Content-Type: \(mimeType(for: fileURL))\r\n\r\n")
 
         let fileData = try Data(contentsOf: fileURL)
         body.append(fileData)
@@ -423,6 +423,19 @@ public final class TranscriptionService {
         body.append("--\(boundary)--\r\n")
 
         return body
+    }
+
+    private func mimeType(for fileURL: URL) -> String {
+        switch fileURL.pathExtension.lowercased() {
+        case "wav":
+            return "audio/wav"
+        case "m4a":
+            return "audio/m4a"
+        case "caf":
+            return "audio/x-caf"
+        default:
+            return "application/octet-stream"
+        }
     }
 
     private func responseSnippet(from data: Data, limit: Int = 1000) -> String {

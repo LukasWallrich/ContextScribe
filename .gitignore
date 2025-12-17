@@ -1,3 +1,6 @@
 
 # SwiftPM build artifacts
 .build/
+
+# Local HOME override (used for sandboxed SwiftPM runs)
+.home/

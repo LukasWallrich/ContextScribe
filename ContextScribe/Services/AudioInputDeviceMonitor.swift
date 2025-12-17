@@ -1,5 +1,4 @@
 import Foundation
-import AVFoundation
 import CoreAudio
 
 /// Represents an available audio input device
@@ -9,126 +8,252 @@ public struct AudioInputDevice: Identifiable, Equatable {
     public let isDefault: Bool
 }
 
-/// Monitors audio input devices and default input changes
+/// Monitors audio input devices and reports changes
 public final class AudioInputDeviceMonitor {
+
+    // MARK: - Properties
+
     public var onChange: (([AudioInputDevice], String?) -> Void)?
 
-    private var defaultInputAddress = AudioObjectPropertyAddress(
-        mSelector: kAudioHardwarePropertyDefaultInputDevice,
-        mScope: kAudioObjectPropertyScopeGlobal,
-        mElement: kAudioObjectPropertyElementMain
-    )
-    private var defaultInputListener: AudioObjectPropertyListenerBlock?
-    private var observers: [NSObjectProtocol] = []
-
-    // Track previous state to avoid spurious onChange calls
     private var lastDevices: [AudioInputDevice] = []
     private var lastDefaultID: String?
+    private var deviceListenerBlock: AudioObjectPropertyListenerBlock?
+    private var defaultListenerBlock: AudioObjectPropertyListenerBlock?
+
+    // MARK: - Initialization
 
     public init() {
-        startMonitoring()
+        setupListeners()
     }
 
     deinit {
         stopMonitoring()
     }
 
-    /// Refreshes the device list immediately
+    // MARK: - Public Methods
+
+    /// Refreshes the device list and notifies if changed
     public func refresh() {
-        let defaultID = Self.systemDefaultInputUID()
-        let discoverySession = AVCaptureDevice.DiscoverySession(
-            deviceTypes: [.builtInMicrophone, .externalUnknown],
-            mediaType: .audio,
-            position: .unspecified
-        )
-        let audioDevices = discoverySession.devices
-            .map { device in
-                AudioInputDevice(
-                    id: device.uniqueID,
-                    name: device.localizedName,
-                    isDefault: device.uniqueID == defaultID
-                )
-            }
-            .sorted { lhs, rhs in
-                if lhs.isDefault != rhs.isDefault {
-                    return lhs.isDefault
-                }
-                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
-            }
+        let (devices, defaultID) = enumerateDevices()
 
-        // Only call onChange if something actually changed
-        let devicesChanged = audioDevices != lastDevices
-        let defaultChanged = defaultID != lastDefaultID
-
-        if devicesChanged || defaultChanged {
-            lastDevices = audioDevices
+        if devices != lastDevices || defaultID != lastDefaultID {
+            lastDevices = devices
             lastDefaultID = defaultID
-
-            DispatchQueue.main.async { [weak self, audioDevices, defaultID] in
-                self?.onChange?(audioDevices, defaultID)
+            DispatchQueue.main.async { [weak self, devices, defaultID] in
+                self?.onChange?(devices, defaultID)
             }
         }
     }
 
-    /// Starts listening for device and default changes
-    private func startMonitoring() {
-        let center = NotificationCenter.default
-
-        let connected = center.addObserver(
-            forName: AVCaptureDevice.wasConnectedNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let device = notification.object as? AVCaptureDevice,
-                  device.hasMediaType(.audio) else { return }
-            self?.refresh()
-        }
-
-        let disconnected = center.addObserver(
-            forName: AVCaptureDevice.wasDisconnectedNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let device = notification.object as? AVCaptureDevice,
-                  device.hasMediaType(.audio) else { return }
-            self?.refresh()
-        }
-
-        observers.append(contentsOf: [connected, disconnected])
-
-        // Observe changes to the system default input device
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in
-            self?.refresh()
-        }
-        defaultInputListener = listener
-        AudioObjectAddPropertyListenerBlock(
-            AudioObjectID(kAudioObjectSystemObject),
-            &defaultInputAddress,
-            DispatchQueue.main,
-            listener
-        )
-
-        refresh()
-    }
-
-    /// Stops listening for changes
-    private func stopMonitoring() {
-        let center = NotificationCenter.default
-        observers.forEach { center.removeObserver($0) }
-        observers.removeAll()
-
-        if let listener = defaultInputListener {
+    /// Stops monitoring for device changes
+    public func stopMonitoring() {
+        // Remove device list listener
+        if deviceListenerBlock != nil {
+            var devicesAddress = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwarePropertyDevices,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
             AudioObjectRemovePropertyListenerBlock(
                 AudioObjectID(kAudioObjectSystemObject),
-                &defaultInputAddress,
+                &devicesAddress,
                 DispatchQueue.main,
-                listener
+                deviceListenerBlock!
             )
-            defaultInputListener = nil
+            deviceListenerBlock = nil
+        }
+
+        // Remove default device listener
+        if defaultListenerBlock != nil {
+            var defaultAddress = AudioObjectPropertyAddress(
+                mSelector: kAudioHardwarePropertyDefaultInputDevice,
+                mScope: kAudioObjectPropertyScopeGlobal,
+                mElement: kAudioObjectPropertyElementMain
+            )
+            AudioObjectRemovePropertyListenerBlock(
+                AudioObjectID(kAudioObjectSystemObject),
+                &defaultAddress,
+                DispatchQueue.main,
+                defaultListenerBlock!
+            )
+            defaultListenerBlock = nil
         }
     }
 
-    private static func systemDefaultInputUID() -> String? {
-        AVCaptureDevice.default(for: .audio)?.uniqueID
+    // MARK: - Private Methods
+
+    private func setupListeners() {
+        // Listen for device list changes
+        var devicesAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        deviceListenerBlock = { [weak self] _, _ in
+            DispatchQueue.main.async {
+                self?.refresh()
+            }
+        }
+
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &devicesAddress,
+            DispatchQueue.main,
+            deviceListenerBlock!
+        )
+
+        // Listen for default device changes
+        var defaultAddress = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        defaultListenerBlock = { [weak self] _, _ in
+            DispatchQueue.main.async {
+                self?.refresh()
+            }
+        }
+
+        AudioObjectAddPropertyListenerBlock(
+            AudioObjectID(kAudioObjectSystemObject),
+            &defaultAddress,
+            DispatchQueue.main,
+            defaultListenerBlock!
+        )
+    }
+
+    private func enumerateDevices() -> ([AudioInputDevice], String?) {
+        // Get all device IDs
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDevices,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address, 0, nil, &dataSize
+        ) == noErr else {
+            return ([], nil)
+        }
+
+        let deviceCount = Int(dataSize) / MemoryLayout<AudioDeviceID>.size
+        var deviceIDs = [AudioDeviceID](repeating: 0, count: deviceCount)
+
+        guard AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address, 0, nil, &dataSize, &deviceIDs
+        ) == noErr else {
+            return ([], nil)
+        }
+
+        // Get default input device
+        let defaultID = getDefaultInputDeviceUID()
+
+        // Filter to input devices and build model
+        var devices: [AudioInputDevice] = []
+        for deviceID in deviceIDs {
+            if hasInputChannels(deviceID),
+               let uid = getDeviceUID(deviceID),
+               let name = getDeviceName(deviceID) {
+                devices.append(AudioInputDevice(
+                    id: uid,
+                    name: name,
+                    isDefault: uid == defaultID
+                ))
+            }
+        }
+
+        return (devices, defaultID)
+    }
+
+    private func hasInputChannels(_ deviceID: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyStreamConfiguration,
+            mScope: kAudioDevicePropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var dataSize: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &dataSize) == noErr,
+              dataSize > 0 else {
+            return false
+        }
+
+        let bufferListPointer = UnsafeMutablePointer<AudioBufferList>.allocate(capacity: 1)
+        defer { bufferListPointer.deallocate() }
+
+        guard AudioObjectGetPropertyData(deviceID, &address, 0, nil, &dataSize, bufferListPointer) == noErr else {
+            return false
+        }
+
+        let bufferList = UnsafeMutableAudioBufferListPointer(bufferListPointer)
+        let totalChannels = bufferList.reduce(0) { $0 + Int($1.mNumberChannels) }
+        return totalChannels > 0
+    }
+
+    private func getDeviceUID(_ deviceID: AudioDeviceID) -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceUID,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var uid: CFString?
+        var dataSize = UInt32(MemoryLayout<CFString?>.size)
+
+        let error = withUnsafeMutablePointer(to: &uid) { uidPointer in
+            AudioObjectGetPropertyData(deviceID, &address, 0, nil, &dataSize, uidPointer)
+        }
+
+        guard error == noErr, let uid else {
+            return nil
+        }
+
+        return uid as String
+    }
+
+    private func getDeviceName(_ deviceID: AudioDeviceID) -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceNameCFString,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var name: CFString?
+        var dataSize = UInt32(MemoryLayout<CFString?>.size)
+
+        let error = withUnsafeMutablePointer(to: &name) { namePointer in
+            AudioObjectGetPropertyData(deviceID, &address, 0, nil, &dataSize, namePointer)
+        }
+
+        guard error == noErr, let name else {
+            return nil
+        }
+
+        return name as String
+    }
+
+    private func getDefaultInputDeviceUID() -> String? {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+
+        var deviceID: AudioDeviceID = 0
+        var dataSize = UInt32(MemoryLayout<AudioDeviceID>.size)
+
+        guard AudioObjectGetPropertyData(
+            AudioObjectID(kAudioObjectSystemObject),
+            &address, 0, nil, &dataSize, &deviceID
+        ) == noErr else {
+            return nil
+        }
+
+        return getDeviceUID(deviceID)
     }
 }

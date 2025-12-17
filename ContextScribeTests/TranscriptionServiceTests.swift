@@ -61,7 +61,7 @@ final class TranscriptionServiceTests: XCTestCase {
         // Setup API key
         try? keychainService.saveAPIKey("sk-test-key")
 
-        let invalidURL = URL(fileURLWithPath: "/nonexistent/file.m4a")
+        let invalidURL = URL(fileURLWithPath: "/nonexistent/file.wav")
 
         do {
             _ = try await service.transcribe(audioFile: invalidURL, language: "en")
@@ -172,7 +172,7 @@ final class TranscriptionServiceTests: XCTestCase {
 
     private func createTestAudioFile() -> URL {
         let tempDir = FileManager.default.temporaryDirectory
-        let fileURL = tempDir.appendingPathComponent("test-audio-\(UUID().uuidString).m4a")
+        let fileURL = tempDir.appendingPathComponent("test-audio-\(UUID().uuidString).wav")
 
         // Create a minimal valid m4a file (just empty data for testing)
         try? Data().write(to: fileURL)

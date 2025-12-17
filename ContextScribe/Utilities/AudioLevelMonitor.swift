@@ -1,40 +1,45 @@
 import Foundation
 import Combine
 
-/// Monitors audio levels and detects inactivity during recording
-/// Recording starts immediately when triggered; this monitor only handles inactivity timeouts
+/// Monitors audio levels and tracks silence/inactivity for voice activity detection
 public final class AudioLevelMonitor: ObservableObject {
 
-    // MARK: - Properties
+    // MARK: - Published Properties
 
     @Published public private(set) var currentLevel: Float = 0
     @Published public private(set) var silenceDuration: TimeInterval = 0
     @Published public private(set) var totalDuration: TimeInterval = 0
 
+    // MARK: - Callbacks
+
     public var onInactivityPrompt: (() -> Void)?
     public var onInactivityTimeout: (() -> Void)?
     public var onSafetyTimeout: (() -> Void)?
 
+    // MARK: - Configuration
+
     private let voiceThreshold: Float
-    private let inactivityPromptDuration: TimeInterval
-    private let inactivityTimeoutDuration: TimeInterval
+    private let inactivityPromptDelay: TimeInterval
+    private let inactivityTimeoutDelay: TimeInterval
     private let safetyTimeout: TimeInterval
 
-    private var timer: Timer?
+    // MARK: - State
+
+    private var monitorTimer: Timer?
+    private var startTime: Date?
     private var lastVoiceTime: Date?
-    private var lastBelowThresholdTime: Date?
-    private var monitoringStartTime: Date?
-    private var inactivityPromptShown = false
-    private var isBelowThreshold = false
+    private var promptFired = false
+    private var timeoutFired = false
+    private var safetyFired = false
 
     // MARK: - Initialization
 
-    /// Creates a new audio level monitor for inactivity detection
+    /// Creates an audio level monitor with configurable thresholds
     /// - Parameters:
-    ///   - voiceThreshold: dB level above which is considered voice activity (default: -55dB)
-    ///   - inactivityPromptDelay: Duration of silence before showing "still recording?" prompt (default: 30s)
-    ///   - inactivityTimeoutDelay: Duration of silence before auto-stopping (default: 40s)
-    ///   - safetyTimeout: Maximum recording duration before auto-stop (default: 300s)
+    ///   - voiceThreshold: Minimum dB level to consider voice (default -55.0)
+    ///   - inactivityPromptDelay: Seconds of silence before prompt (default 30.0)
+    ///   - inactivityTimeoutDelay: Seconds of silence before timeout (default 40.0)
+    ///   - safetyTimeout: Maximum recording duration (default 300.0)
     public init(
         voiceThreshold: Float = AppConfig.Audio.voiceDetectionThreshold,
         inactivityPromptDelay: TimeInterval = AppConfig.Audio.inactivityPromptDelay,
@@ -42,8 +47,8 @@ public final class AudioLevelMonitor: ObservableObject {
         safetyTimeout: TimeInterval = AppConfig.Audio.safetyTimeoutSeconds
     ) {
         self.voiceThreshold = voiceThreshold
-        self.inactivityPromptDuration = inactivityPromptDelay
-        self.inactivityTimeoutDuration = inactivityTimeoutDelay
+        self.inactivityPromptDelay = inactivityPromptDelay
+        self.inactivityTimeoutDelay = inactivityTimeoutDelay
         self.safetyTimeout = safetyTimeout
     }
 
@@ -51,100 +56,106 @@ public final class AudioLevelMonitor: ObservableObject {
 
     /// Starts monitoring audio levels
     public func startMonitoring() {
-        lastVoiceTime = Date()
-        monitoringStartTime = Date()
+        stopMonitoring()
+
+        let now = Date()
+        startTime = now
+        lastVoiceTime = now
+
+        // Reset state
+        promptFired = false
+        timeoutFired = false
+        safetyFired = false
         silenceDuration = 0
         totalDuration = 0
-        isBelowThreshold = false
-        inactivityPromptShown = false
+        currentLevel = 0
 
-        // Use Timer with .common run loop mode so it fires during key events (e.g., Fn hold)
-        timer = Timer(timeInterval: 0.1, repeats: true, block: { [weak self] _ in
-            self?.updateMonitoring()
-        })
-        if let timer = timer {
+        // Create timer (100ms interval)
+        monitorTimer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            self?.tick()
+        }
+
+        // Add to .common run loop mode so it fires during event tracking (e.g., Fn key hold)
+        if let timer = monitorTimer {
             RunLoop.main.add(timer, forMode: .common)
         }
     }
 
     /// Stops monitoring audio levels
     public func stopMonitoring() {
-        timer?.invalidate()
-        timer = nil
+        monitorTimer?.invalidate()
+        monitorTimer = nil
+        startTime = nil
         lastVoiceTime = nil
-        monitoringStartTime = nil
     }
 
     /// Updates the current audio level
-    /// - Parameter level: Current audio level in dB
+    /// - Parameter level: Audio level in dB
     public func updateLevel(_ level: Float) {
         currentLevel = level
 
-        if level > voiceThreshold {
-            // Audio above voice threshold - reset inactivity tracking
+        // Reset silence timer if voice detected
+        if level >= voiceThreshold {
             lastVoiceTime = Date()
-            isBelowThreshold = false
-            inactivityPromptShown = false
-        } else {
-            // Below voice threshold - track silence duration
-            if !isBelowThreshold {
-                isBelowThreshold = true
-                lastBelowThresholdTime = Date()
-            }
+            silenceDuration = 0
+            promptFired = false  // Allow prompt to fire again if voice resumes
         }
+    }
+
+    /// Returns whether currently in silence
+    public func isInSilence() -> Bool {
+        return silenceDuration >= inactivityPromptDelay
+    }
+
+    /// Returns remaining time until safety timeout
+    /// - Returns: Remaining seconds, or nil if no safety timeout
+    public func getRemainingTime() -> TimeInterval? {
+        guard safetyTimeout > 0, let start = startTime else {
+            return nil
+        }
+        let elapsed = Date().timeIntervalSince(start)
+        return max(0, safetyTimeout - elapsed)
     }
 
     // MARK: - Private Methods
 
-    private func updateMonitoring() {
-        guard let startTime = monitoringStartTime else {
+    private func tick() {
+        guard let start = startTime, let lastVoice = lastVoiceTime else {
             return
         }
 
         let now = Date()
 
-        // Update total duration
-        totalDuration = now.timeIntervalSince(startTime)
+        // Update durations
+        totalDuration = now.timeIntervalSince(start)
+        silenceDuration = now.timeIntervalSince(lastVoice)
+
+        // Check inactivity prompt
+        if !promptFired && silenceDuration >= inactivityPromptDelay {
+            promptFired = true
+            DispatchQueue.main.async { [weak self] in
+                self?.onInactivityPrompt?()
+            }
+        }
+
+        // Check inactivity timeout
+        if !timeoutFired && silenceDuration >= inactivityTimeoutDelay {
+            timeoutFired = true
+            DispatchQueue.main.async { [weak self] in
+                self?.onInactivityTimeout?()
+            }
+        }
 
         // Check safety timeout
-        if safetyTimeout > 0 && totalDuration >= safetyTimeout {
-            onSafetyTimeout?()
-            stopMonitoring()
-            return
-        }
-
-        // Inactivity handling (natural pauses allowed)
-        if isBelowThreshold, let belowThresholdTime = lastBelowThresholdTime {
-            silenceDuration = now.timeIntervalSince(belowThresholdTime)
-
-            // After 30s of silence, show inactivity prompt
-            if silenceDuration >= inactivityPromptDuration && !inactivityPromptShown {
-                onInactivityPrompt?()
-                inactivityPromptShown = true
-            }
-
-            // After 40s of silence (and prompt shown), timeout and stop
-            if silenceDuration >= inactivityTimeoutDuration {
-                onInactivityTimeout?()
-                stopMonitoring()
+        if !safetyFired && safetyTimeout > 0 && totalDuration >= safetyTimeout {
+            safetyFired = true
+            DispatchQueue.main.async { [weak self] in
+                self?.onSafetyTimeout?()
             }
         }
     }
 
-    /// Checks if currently in silence
-    /// - Returns: true if silence duration exceeds threshold
-    public func isInSilence() -> Bool {
-        return isBelowThreshold && silenceDuration >= inactivityPromptDuration
-    }
-
-    /// Gets the remaining time before safety timeout
-    /// - Returns: Remaining seconds, or nil if no timeout set
-    public func getRemainingTime() -> TimeInterval? {
-        guard safetyTimeout > 0, let startTime = monitoringStartTime else {
-            return nil
-        }
-
-        let elapsed = Date().timeIntervalSince(startTime)
-        return max(0, safetyTimeout - elapsed)
+    deinit {
+        stopMonitoring()
     }
 }

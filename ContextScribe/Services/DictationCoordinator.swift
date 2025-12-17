@@ -215,7 +215,7 @@ public final class DictationCoordinator: ObservableObject {
             try FileManager.default.createDirectory(at: recordingsDir, withIntermediateDirectories: true)
 
             let timestamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-            let recordingURL = recordingsDir.appendingPathComponent("recording_\(timestamp).m4a")
+            let recordingURL = recordingsDir.appendingPathComponent("recording_\(timestamp).wav")
 
             logHandler?(DebugLog(
                 event: "Recording Started",
