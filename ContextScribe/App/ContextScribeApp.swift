@@ -86,10 +86,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 // Update HUD if enabled
                 let appState = self.appState
                 guard appState?.showFloatingHUD ?? true else { return }
-                self.floatingHUD?.setState(state)
+
+                // If user chose to hide live preview, strip partialText from recording states
+                let forwardedState: FloatingHUDWindow.HUDState
+                if case .recording(let profile, let availableModes, _) = state,
+                   appState?.showLiveTranscriptionPreview == false {
+                    forwardedState = .recording(profile: profile, availableModes: availableModes, partialText: nil)
+                } else {
+                    forwardedState = state
+                }
+
+                self.floatingHUD?.setState(forwardedState)
 
                 // Clear audio levels when HUD is hidden
-                if case .hidden = state {
+                if case .hidden = forwardedState {
                     self.floatingHUD?.clearAudioLevels()
                 }
             }
@@ -107,6 +117,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
         // Setup global hotkey (Fn key)
         setupGlobalHotkey()
+
+        // Trigger an early keychain access on a background thread so the system
+        // may prompt for keychain permissions at startup rather than later.
+        // Use `loadAPIKey()` (requests the data) rather than `hasAPIKey()`
+        // to ensure the system prompt is shown if the key requires user
+        // authorization; swallow result/errors and never log the key.
+        DispatchQueue.global(qos: .background).async {
+            do {
+                _ = try KeychainService().loadAPIKey()
+            } catch {
+                // Ignore errors here; we'll handle missing/invalid keys at recording start
+            }
+        }
 
         Task { @MainActor in
             self.configureAppStateBindingsIfReady()
@@ -455,6 +478,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     ) {
         completionHandler([.banner, .list, .sound])
     }
+
+    // Handle user interactions with delivered notifications
+    func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let userInfo = response.notification.request.content.userInfo
+        if let openSettings = userInfo["openSettings"] as? Bool, openSettings {
+            DispatchQueue.main.async { [weak self] in
+                self?.openSettings()
+            }
+        }
+        completionHandler()
+    }
 }
 
 // MARK: - App State
@@ -475,6 +513,7 @@ class AppState: ObservableObject {
     @Published var allowWindowTitle = true
     @Published var allowClipboard = true
     @Published var showFloatingHUD = true
+    @Published var showLiveTranscriptionPreview = AppConfig.StateDefaults.showLiveTranscriptionPreview
     @Published var launchAtLogin = false
     @Published var debuggingEnabled = false {
         didSet {
@@ -566,6 +605,7 @@ class AppState: ObservableObject {
         allowWindowTitle = defaults.bool(forKey: "allowWindowTitle", default: AppConfig.StateDefaults.allowWindowTitle)
         allowClipboard = defaults.bool(forKey: "allowClipboard", default: AppConfig.StateDefaults.allowClipboard)
         showFloatingHUD = defaults.bool(forKey: "showFloatingHUD", default: AppConfig.StateDefaults.showFloatingHUD)
+        showLiveTranscriptionPreview = defaults.bool(forKey: "showLiveTranscriptionPreview", default: AppConfig.StateDefaults.showLiveTranscriptionPreview)
         debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: AppConfig.StateDefaults.debuggingEnabled)
         saveRecordingsToDownloads = defaults.bool(forKey: "saveRecordingsToDownloads", default: AppConfig.StateDefaults.saveRecordingsToDownloads)
         launchAtLogin = defaults.bool(forKey: "launchAtLogin", default: AppConfig.StateDefaults.launchAtLogin)
@@ -598,6 +638,7 @@ class AppState: ObservableObject {
         defaults.set(allowWindowTitle, forKey: "allowWindowTitle")
         defaults.set(allowClipboard, forKey: "allowClipboard")
         defaults.set(showFloatingHUD, forKey: "showFloatingHUD")
+        defaults.set(showLiveTranscriptionPreview, forKey: "showLiveTranscriptionPreview")
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")
         defaults.set(saveRecordingsToDownloads, forKey: "saveRecordingsToDownloads")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")

@@ -23,7 +23,7 @@ enum NotificationHelper {
 
     /// Shows a one-off notification with the given body
     /// Skips when running under XCTest to avoid dialog prompts in CI
-    static func showNotification(title: String = "ContextScribe", body: String) {
+    static func showNotification(title: String = "ContextScribe", body: String, userInfo: [AnyHashable: Any]? = nil) {
         guard !isRunningTests else {
             return
         }
@@ -37,6 +37,9 @@ enum NotificationHelper {
             let content = UNMutableNotificationContent()
             content.title = title
             content.body = body
+            if let info = userInfo {
+                content.userInfo = info
+            }
             content.sound = .default
 
             let request = UNNotificationRequest(

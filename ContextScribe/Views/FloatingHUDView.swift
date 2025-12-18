@@ -1,6 +1,18 @@
 import SwiftUI
 import AppKit
 
+// MARK: - HUD View Model
+
+/// ViewModel to manage HUD state and avoid recreating NSHostingView on every update
+final class HUDViewModel: ObservableObject {
+    @Published var state: FloatingHUDWindow.HUDState = .hidden
+    @Published var audioLevel: Float = -120
+    @Published var levelHistory: [Float] = []
+
+    var onModeSelected: ((String) -> Void)?
+    var onCancelRequested: (() -> Void)?
+}
+
 /// Floating HUD window that displays recording and processing status
 public class FloatingHUDWindow: NSWindow {
 
@@ -52,16 +64,19 @@ public class FloatingHUDWindow: NSWindow {
 
     // MARK: - Properties
 
-    private var hudState: HUDState = .hidden
+    private let viewModel = HUDViewModel()
+    private var hostingView: NSHostingView<HUDContentView>?
     private var isPositionFixed = false
     private let offsetFromCursor: CGFloat
     private let cursorPositionService: CursorPositionService
-    public var onModeSelected: ((String) -> Void)?
-    public var onCancelRequested: (() -> Void)?
+    public var onModeSelected: ((String) -> Void)? {
+        didSet { viewModel.onModeSelected = onModeSelected }
+    }
+    public var onCancelRequested: (() -> Void)? {
+        didSet { viewModel.onCancelRequested = onCancelRequested }
+    }
 
-    // Audio level tracking for waveform visualization
-    private var currentAudioLevel: Float = -120
-    private var levelHistory: [Float] = []
+    // Audio level tracking for waveform visualization (managed by viewModel)
     private let maxHistoryCount = 60  // Increased to fill 300px width (approx 52 bars)
 
     // MARK: - Initialization
@@ -92,13 +107,22 @@ public class FloatingHUDWindow: NSWindow {
         self.level = .statusBar // Higher level to ensure it's above most windows
         self.collectionBehavior = [.canJoinAllSpaces, .stationary]
 
-        // Set initial content
-        updateContent()
+        // Create a single hosting view with the view model. Do not recreate this view on updates.
+        let root = HUDContentView(viewModel: viewModel)
+        let hosting = NSHostingView(rootView: root)
+        self.hostingView = hosting
+        self.contentView = hosting
+
+        // Fix the window width so the view wraps text instead of resizing.
+        // HUDContentView uses a fixed internal width; set an initial content size and do not change it on audio ticks.
+        let fixedWidth: CGFloat = 300
+        let initialHeight = hosting.fittingSize.height
+        self.setContentSize(NSSize(width: fixedWidth, height: initialHeight))
     }
 
     private func updateInteractivity() {
         // Allow mouse events during recording, transcribing, and refining (for mode selection and cancel button)
-        switch hudState {
+        switch viewModel.state {
         case .recording, .transcribing, .refining:
             self.ignoresMouseEvents = false
         default:
@@ -111,7 +135,7 @@ public class FloatingHUDWindow: NSWindow {
     /// Updates the HUD state and shows/hides accordingly
     /// - Parameter state: New HUD state
     public func setState(_ state: HUDState) {
-        let previousState = hudState
+        let previousState = viewModel.state
 
         // Fresh waveform for each recording session (including pre-buffer)
         if isAudioState(state) && !isAudioState(previousState) {
@@ -119,14 +143,21 @@ public class FloatingHUDWindow: NSWindow {
             isPositionFixed = false // Reset position lock for new session
         }
 
-        hudState = state
-        updateContent()
+        // Update the view model and let SwiftUI perform efficient diffs
+        viewModel.state = state
         updateInteractivity()
 
+        // Only animate show/hide when visibility actually changes. Frequent partial-text
+        // updates should not re-run the fade animation (that caused HUD flicker).
+        let wasVisible = self.isVisible
         if state.shouldShow {
-            show()
+            if !wasVisible {
+                show()
+            }
         } else {
-            hide()
+            if wasVisible {
+                hide()
+            }
             isPositionFixed = false // Reset when hidden
         }
 
@@ -158,27 +189,19 @@ public class FloatingHUDWindow: NSWindow {
     /// Updates the audio level for waveform visualization
     /// - Parameter level: Current audio level in dB
     public func updateAudioLevel(_ level: Float) {
-        currentAudioLevel = level
+        // Update the view model so SwiftUI diffs only the changed parts.
+        viewModel.audioLevel = level
 
-        // Maintain rolling history for waveform
-        levelHistory.append(level)
-        if levelHistory.count > maxHistoryCount {
-            levelHistory.removeFirst()
-        }
-
-        // Only update content if HUD is showing audio-related state
-        switch hudState {
-        case .preBuffering, .recording, .inactivityPrompt:
-            updateContent()
-        default:
-            break
+        viewModel.levelHistory.append(level)
+        if viewModel.levelHistory.count > maxHistoryCount {
+            viewModel.levelHistory.removeFirst()
         }
     }
 
     /// Clears the audio level history (called when recording stops)
     public func clearAudioLevels() {
-        currentAudioLevel = -120
-        levelHistory.removeAll()
+        viewModel.audioLevel = -120
+        viewModel.levelHistory.removeAll()
     }
 
     /// Shows the HUD window
@@ -316,31 +339,14 @@ public class FloatingHUDWindow: NSWindow {
         return adjusted
     }
 
-    /// Updates the window content based on current state
-    private func updateContent() {
-        let hostingView = NSHostingView(rootView: HUDContentView(
-            state: hudState,
-            audioLevel: currentAudioLevel,
-            levelHistory: levelHistory,
-            onModeSelected: onModeSelected,
-            onCancelRequested: onCancelRequested
-        ))
-        self.contentView = hostingView
-
-        // Adjust window size based on content
-        let size = hostingView.fittingSize
-        self.setContentSize(size)
-    }
+    // Note: content view is created once in setupWindow and observes `viewModel`.
+    // We intentionally avoid recreating the hosting view on updates to prevent flicker.
 }
 
 // MARK: - HUD Content View
 
 struct HUDContentView: View {
-    let state: FloatingHUDWindow.HUDState
-    let audioLevel: Float
-    let levelHistory: [Float]
-    let onModeSelected: ((String) -> Void)?
-    let onCancelRequested: (() -> Void)?
+    @ObservedObject var viewModel: HUDViewModel
     @State private var showingModeMenu = false
 
     var body: some View {
@@ -358,14 +364,14 @@ struct HUDContentView: View {
                         .foregroundColor(.primary)
 
                     if let subtitle = subtitle {
-                        if case .recording(_, let availableModes, _) = state, !availableModes.isEmpty {
+                        if case .recording(_, let availableModes, _) = viewModel.state, !availableModes.isEmpty {
                             // Clickable mode selector
                             Menu {
                                 ForEach(availableModes, id: \.self) { mode in
-                                    Button(mode) {
-                                        onModeSelected?(mode)
+                                        Button(mode) {
+                                            viewModel.onModeSelected?(mode)
                                     }
-                                }
+                                    }
                             } label: {
                                 HStack(spacing: 4) {
                                     Text(subtitle)
@@ -376,6 +382,7 @@ struct HUDContentView: View {
                                 .foregroundColor(.blue)
                             }
                             .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
                             .fixedSize()
                         } else {
                             Text(subtitle)
@@ -389,9 +396,9 @@ struct HUDContentView: View {
 
                 // Cancel button for recording and processing states
                 if shouldShowCancelButton {
-                    Button(action: {
-                        onCancelRequested?()
-                    }) {
+                                    Button(action: {
+                                        viewModel.onCancelRequested?()
+                                    }) {
                         Image(systemName: "xmark.circle.fill")
                             .font(.title3)
                             .foregroundColor(.secondary)
@@ -404,7 +411,7 @@ struct HUDContentView: View {
             // Show waveform during preBuffering, recording, and inactivityPrompt states
             if shouldShowWaveform {
                 VStack(spacing: 4) {
-                    if case .recording(_, _, let partialText) = state, let text = partialText, !text.isEmpty {
+                    if case .recording(_, _, let partialText) = viewModel.state, let text = partialText, !text.isEmpty {
                         VStack {
                             Spacer(minLength: 0)
                             Text(text)
@@ -419,7 +426,7 @@ struct HUDContentView: View {
                     }
 
                     WaveformView(
-                        levelHistory: levelHistory,
+                        levelHistory: viewModel.levelHistory,
                         isActive: isRecordingState
                     )
                     .padding(.horizontal, 4)
@@ -442,7 +449,7 @@ struct HUDContentView: View {
 
     // Computed properties for waveform visibility
     private var shouldShowWaveform: Bool {
-        switch state {
+        switch viewModel.state {
         case .preBuffering, .recording, .inactivityPrompt:
             return true
         default:
@@ -451,14 +458,14 @@ struct HUDContentView: View {
     }
 
     private var isRecordingState: Bool {
-        if case .recording = state {
+        if case .recording = viewModel.state {
             return true
         }
         return false
     }
 
     private var shouldShowCancelButton: Bool {
-        switch state {
+        switch viewModel.state {
         case .recording, .transcribing, .refining:
             return true
         default:
@@ -467,7 +474,7 @@ struct HUDContentView: View {
     }
 
     private var icon: Image {
-        switch state {
+        switch viewModel.state {
         case .preBuffering:
             return Image(systemName: "mic.circle")         // NEW: Waiting
         case .recording:
@@ -490,7 +497,7 @@ struct HUDContentView: View {
     }
 
     private var iconColor: Color {
-        switch state {
+        switch viewModel.state {
         case .preBuffering:
             return .gray                   // NEW: Gray waiting
         case .recording:
@@ -513,7 +520,7 @@ struct HUDContentView: View {
     }
 
     private var borderColor: Color {
-        switch state {
+        switch viewModel.state {
         case .preBuffering:
             return .gray.opacity(0.2)              // NEW: Gray border
         case .recording:
@@ -536,7 +543,7 @@ struct HUDContentView: View {
     }
 
     private var title: String {
-        switch state {
+        switch viewModel.state {
         case .preBuffering:
             return "Ready to record..."   // NEW
         case .recording:
@@ -559,7 +566,7 @@ struct HUDContentView: View {
     }
 
     private var subtitle: String? {
-        switch state {
+        switch viewModel.state {
         case .preBuffering:
             return "Waiting for voice..."  // NEW
         case .recording(let profile, _, _):
@@ -658,19 +665,28 @@ struct WaveformView: View {
 
 // MARK: - Preview
 
+// Simple previews using HUDViewModel
 #Preview {
     VStack(spacing: 20) {
-        HUDContentView(
-            state: .recording(profile: "Email", availableModes: ["Standard", "Email", "Code", "Chat"], partialText: "I am writing an email to..."),
-            audioLevel: -35,
-            levelHistory: [-50, -45, -40, -35, -30, -28, -35, -42, -50, -55, -45, -38, -32, -28, -25, -30, -38, -45, -50, -55],
-            onModeSelected: { _ in },
-            onCancelRequested: { }
-        )
-        HUDContentView(state: .transcribing, audioLevel: -60, levelHistory: [], onModeSelected: nil, onCancelRequested: { })
-        HUDContentView(state: .refining, audioLevel: -60, levelHistory: [], onModeSelected: nil, onCancelRequested: { })
-        HUDContentView(state: .success, audioLevel: -60, levelHistory: [], onModeSelected: nil, onCancelRequested: nil)
-        HUDContentView(state: .error(message: "Connection failed"), audioLevel: -60, levelHistory: [], onModeSelected: nil, onCancelRequested: nil)
+        HUDContentView(viewModel: {
+            let vm = HUDViewModel()
+            vm.state = .recording(profile: "Email", availableModes: ["Standard", "Email", "Code", "Chat"], partialText: "I am writing an email to...")
+            vm.audioLevel = -35
+            vm.levelHistory = [-50, -45, -40, -35, -30, -28, -35, -42, -50, -55, -45, -38, -32, -28, -25, -30, -38, -45, -50, -55]
+            return vm
+        }())
+
+        HUDContentView(viewModel: {
+            let vm = HUDViewModel()
+            vm.state = .transcribing
+            return vm
+        }())
+
+        HUDContentView(viewModel: {
+            let vm = HUDViewModel()
+            vm.state = .success
+            return vm
+        }())
     }
     .padding(40)
     .background(Color.gray.opacity(0.1))

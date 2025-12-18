@@ -172,6 +172,18 @@ struct DictationSettingsView: View {
                 }
             }
 
+            // Live transcription preview toggle
+            SettingRow(
+                title: "Show live transcription preview while recording",
+                subtitle: "When enabled, shows interim transcription text in the floating HUD during recording."
+            ) {
+                Toggle("", isOn: $appState.showLiveTranscriptionPreview)
+                    .labelsHidden()
+                    .onChange(of: appState.showLiveTranscriptionPreview) { _ in
+                        appState.saveSettings()
+                    }
+            }
+
         }
     }
 
@@ -746,6 +758,7 @@ struct GeneralSettingsView: View {
         appState.allowWindowTitle = AppConfig.StateDefaults.allowWindowTitle
         appState.allowClipboard = AppConfig.StateDefaults.allowClipboard
         appState.showFloatingHUD = AppConfig.StateDefaults.showFloatingHUD
+        appState.showLiveTranscriptionPreview = AppConfig.StateDefaults.showLiveTranscriptionPreview
         appState.launchAtLogin = AppConfig.StateDefaults.launchAtLogin
         appState.debuggingEnabled = AppConfig.StateDefaults.debuggingEnabled
         appState.saveRecordingsToDownloads = AppConfig.StateDefaults.saveRecordingsToDownloads

@@ -49,6 +49,8 @@ public final class DictationCoordinator: ObservableObject {
     private var currentRecordingURL: URL?
     private var currentPartialText: String?
     private var isPartialProcessing = false
+    // Tracks whether the current session was explicitly cancelled by the user
+    private var wasCancelled = false
 
     public var onHUDStateChange: ((FloatingHUDWindow.HUDState) -> Void)?
     public var onAudioLevelUpdate: ((Float) -> Void)?
@@ -178,6 +180,19 @@ public final class DictationCoordinator: ObservableObject {
             return
         }
 
+        // Check for API key presence before starting recording and notify user if missing
+        let keychain = KeychainService()
+        if !keychain.hasAPIKey() {
+            lastError = "API key required"
+            logHandler?(DebugLog(event: "Recording Blocked", details: ["error": "No API key in keychain"]))
+            NotificationHelper.showNotification(
+                body: "Open Settings → Account & API to add your OpenAI API key before recording.",
+                userInfo: ["openSettings": true]
+            )
+            onHUDStateChange?(.error(message: "Add API key"))
+            return
+        }
+
         do {
             // Start pre-buffering phase (audio engine with circular buffer)
             try audioEngineService.startPreBuffering(preferredDeviceID: selectedInputDeviceID)
@@ -199,6 +214,9 @@ public final class DictationCoordinator: ObservableObject {
             }
 
             currentModeName = modeName
+
+            // Starting a new recording session — clear any previous cancellation marker
+            wasCancelled = false
 
             logHandler?(DebugLog(
                 event: "Recording Pre-Buffering Started",
@@ -326,15 +344,27 @@ public final class DictationCoordinator: ObservableObject {
     public func cancelRecording() {
         logHandler?(DebugLog(event: "Cancel Requested", details: ["isRecording": "\(isRecording)", "isProcessing": "\(isProcessing)"]))
 
+        // Mark cancelled so background tasks can observe and bail early
+        wasCancelled = true
+
         if isRecording {
             isRecording = false
             stopLevelMonitoring()
             stopPartialTranscriptionTimer()
             audioLevelMonitor.stopMonitoring()
             audioEngineService.cancelRecording()
+
+            // Remove any in-progress recording file if present
+            if let url = currentRecordingURL {
+                audioEngineService.deleteRecording(at: url)
+                currentRecordingURL = nil
+            }
         }
 
+        // Also stop any ongoing processing
         isProcessing = false
+
+        // Hide HUD immediately
         onHUDStateChange?(.hidden)
     }
 
@@ -343,6 +373,13 @@ public final class DictationCoordinator: ObservableObject {
     private func processRecording(audioURL: URL) async {
         let startTime = Date()
         isProcessing = true
+        // If user cancelled before processing started, abort now
+        if wasCancelled {
+            logHandler?(DebugLog(event: "Processing Aborted", details: ["reason": "wasCancelled at start"]))
+            isProcessing = false
+            return
+        }
+
         onHUDStateChange?(.transcribing)
         currentPartialText = nil
 
@@ -607,7 +644,7 @@ public final class DictationCoordinator: ObservableObject {
     }
 
     private func performPartialTranscription() async {
-        guard isRecording && !isPartialProcessing else { return }
+        guard isRecording && !isPartialProcessing && !wasCancelled else { return }
 
         // Don't start if we're already processing a partial
         isPartialProcessing = true
@@ -629,6 +666,9 @@ public final class DictationCoordinator: ObservableObject {
             )
 
             if !text.isEmpty {
+                // Ensure user hasn't cancelled while the transcription ran
+                guard isRecording && !wasCancelled else { return }
+
                 currentPartialText = text
                 // Update HUD with partial text
                 let availableModeNames = modeManager?.modes.map { $0.name } ?? []

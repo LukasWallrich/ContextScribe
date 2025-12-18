@@ -215,6 +215,7 @@ internal static func defaultFormattingRules(for profileName: String) -> String {
         public static let allowWindowTitle: Bool = true
         public static let allowClipboard: Bool = true
         public static let showFloatingHUD: Bool = true
+        public static let showLiveTranscriptionPreview: Bool = true
         public static let launchAtLogin: Bool = false
         public static let debuggingEnabled: Bool = false
         public static let saveRecordingsToDownloads: Bool = false
