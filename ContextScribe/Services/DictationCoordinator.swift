@@ -41,11 +41,14 @@ public final class DictationCoordinator: ObservableObject {
 
     private var recordingTimer: Timer?
     private var levelMonitorTimer: Timer?
+    private var partialTranscriptionTimer: Timer?
     private var preBufferStatusLogTime: Date?
     private var noLevelLogTime: Date?
     private var preBufferStateLogTime: Date?
     private var levelTickLogTime: Date?
     private var currentRecordingURL: URL?
+    private var currentPartialText: String?
+    private var isPartialProcessing = false
 
     public var onHUDStateChange: ((FloatingHUDWindow.HUDState) -> Void)?
     public var onAudioLevelUpdate: ((Float) -> Void)?
@@ -54,6 +57,12 @@ public final class DictationCoordinator: ObservableObject {
     public var contextEnabled = true
     public var language = "en"
     public var safetyTimeout: Double = 300.0
+    public var apiBaseURL = AppConfig.API.defaultBaseURL {
+        didSet {
+            transcriptionService.baseURL = apiBaseURL
+        }
+    }
+    public var transcriptionModel = AppConfig.API.transcriptionModel
     public var refinementModel = "gpt-4o-mini"
     public var modeManager: ModeManager?
     public var vocabularyManager: CustomVocabularyManager?
@@ -225,10 +234,15 @@ public final class DictationCoordinator: ObservableObject {
             // Start formal recording (flushes pre-buffer to file)
             try audioEngineService.startRecording(outputURL: recordingURL)
             currentRecordingURL = recordingURL
+            currentPartialText = nil
+            isPartialProcessing = false
+
+            // Start partial transcription timer (every 4 seconds)
+            startPartialTranscriptionTimer()
 
             // Update HUD to show recording in progress with mode name and available modes
             let availableModeNames = modeManager?.modes.map { $0.name } ?? []
-            onHUDStateChange?(.recording(profile: modeName, availableModes: availableModeNames))
+            onHUDStateChange?(.recording(profile: modeName, availableModes: availableModeNames, partialText: nil))
 
         } catch {
             lastError = error.localizedDescription
@@ -243,8 +257,9 @@ public final class DictationCoordinator: ObservableObject {
 
         isRecording = false
 
-        // Stop level monitoring
+        // Stop timers
         stopLevelMonitoring()
+        stopPartialTranscriptionTimer()
         audioLevelMonitor.stopMonitoring()
 
         // Check if we were still in pre-buffering (voice never detected)
@@ -307,15 +322,19 @@ public final class DictationCoordinator: ObservableObject {
         }
     }
 
-    /// Cancels the current recording
+    /// Cancels the current recording or processing
     public func cancelRecording() {
-        guard isRecording else { return }
+        logHandler?(DebugLog(event: "Cancel Requested", details: ["isRecording": "\(isRecording)", "isProcessing": "\(isProcessing)"]))
 
-        isRecording = false
-        stopLevelMonitoring()
-        audioLevelMonitor.stopMonitoring()
-        audioEngineService.cancelRecording()
+        if isRecording {
+            isRecording = false
+            stopLevelMonitoring()
+            stopPartialTranscriptionTimer()
+            audioLevelMonitor.stopMonitoring()
+            audioEngineService.cancelRecording()
+        }
 
+        isProcessing = false
         onHUDStateChange?(.hidden)
     }
 
@@ -325,6 +344,7 @@ public final class DictationCoordinator: ObservableObject {
         let startTime = Date()
         isProcessing = true
         onHUDStateChange?(.transcribing)
+        currentPartialText = nil
 
         logHandler?(DebugLog(event: "Processing Started", details: [:]))
         persistRecordingToDownloads(from: audioURL)
@@ -339,6 +359,9 @@ public final class DictationCoordinator: ObservableObject {
             // Gather context
             let clipboardAge = clipboardMonitor?.clipboardAge()
             let context = contextManager.gatherContext(enabled: contextEnabled, clipboardAge: clipboardAge)
+
+            // Check if cancelled during context gathering
+            guard isProcessing else { return }
 
             logHandler?(DebugLog(
                 event: "Context Gathered",
@@ -405,12 +428,17 @@ public final class DictationCoordinator: ObservableObject {
             // Phase 1: Transcribe
             let rawText = try await transcriptionService.transcribe(
                 audioFile: audioURL,
+                model: transcriptionModel,
                 language: String(language.prefix(2)).lowercased()
             )
+
+            // Check if cancelled during transcription
+            guard isProcessing else { return }
 
             // Phase 2: Refine
             onHUDStateChange?(.refining)
             let refinedText: String
+            var refinementFailed = false
             do {
                 refinedText = try await transcriptionService.refine(
                     rawText: rawText,
@@ -431,7 +459,11 @@ public final class DictationCoordinator: ObservableObject {
                     ]
                 ))
                 refinedText = rawText
+                refinementFailed = true
             }
+
+            // Check if cancelled during refinement
+            guard isProcessing else { return }
 
             // Update request count
             requestCount += 1
@@ -456,8 +488,12 @@ public final class DictationCoordinator: ObservableObject {
                 duration: totalDuration
             ))
 
-            // Show success
-            onHUDStateChange?(.success)
+            // Show success or warning
+            if refinementFailed {
+                onHUDStateChange?(.successWithWarning(message: "Refinement failed, using raw text"))
+            } else {
+                onHUDStateChange?(.success)
+            }
             lastError = nil
 
         } catch {
@@ -555,6 +591,62 @@ public final class DictationCoordinator: ObservableObject {
         }
     }
 
+    private func startPartialTranscriptionTimer() {
+        partialTranscriptionTimer?.invalidate()
+        partialTranscriptionTimer = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
+            Task {
+                await self?.performPartialTranscription()
+            }
+        }
+        RunLoop.main.add(partialTranscriptionTimer!, forMode: .common)
+    }
+
+    private func stopPartialTranscriptionTimer() {
+        partialTranscriptionTimer?.invalidate()
+        partialTranscriptionTimer = nil
+    }
+
+    private func performPartialTranscription() async {
+        guard isRecording && !isPartialProcessing else { return }
+
+        // Don't start if we're already processing a partial
+        isPartialProcessing = true
+        defer { isPartialProcessing = false }
+
+        guard let partialURL = audioEngineService.createPartialRecordingCopy() else {
+            return
+        }
+
+        defer {
+            try? FileManager.default.removeItem(at: partialURL)
+        }
+
+        do {
+            let text = try await transcriptionService.transcribe(
+                audioFile: partialURL,
+                model: transcriptionModel,
+                language: String(language.prefix(2)).lowercased()
+            )
+
+            if !text.isEmpty {
+                currentPartialText = text
+                // Update HUD with partial text
+                let availableModeNames = modeManager?.modes.map { $0.name } ?? []
+                onHUDStateChange?(.recording(
+                    profile: currentModeName,
+                    availableModes: availableModeNames,
+                    partialText: text
+                ))
+            }
+        } catch {
+            // Silently ignore partial errors to not interrupt recording
+            logHandler?(DebugLog(
+                event: "Partial Transcription Failed",
+                details: ["error": error.localizedDescription]
+            ))
+        }
+    }
+
     private func stopLevelMonitoring() {
         levelMonitorTimer?.invalidate()
         levelMonitorTimer = nil
@@ -596,7 +688,11 @@ public final class DictationCoordinator: ObservableObject {
 
             // Update HUD to show new mode
             let availableModeNames = modeManager.modes.map { $0.name }
-            onHUDStateChange?(.recording(profile: modeName, availableModes: availableModeNames))
+            onHUDStateChange?(.recording(
+                profile: modeName,
+                availableModes: availableModeNames,
+                partialText: currentPartialText
+            ))
         }
     }
 

@@ -31,7 +31,7 @@ public final class TranscriptionService {
     // MARK: - Properties
 
     private let keychainService: KeychainService
-    private let baseURL = "https://api.openai.com/v1"
+    public var baseURL: String
     private let timeout: TimeInterval
     public var logHandler: ((DebugLog) -> Void)?
 
@@ -39,29 +39,36 @@ public final class TranscriptionService {
 
     public init(
         keychainService: KeychainService = KeychainService(),
+        baseURL: String = AppConfig.API.defaultBaseURL,
         timeout: TimeInterval = AppConfig.API.apiTimeout,
         logHandler: ((DebugLog) -> Void)? = nil
     ) {
         self.keychainService = keychainService
+        self.baseURL = baseURL
         self.timeout = timeout
         self.logHandler = logHandler
     }
 
     // MARK: - Public Methods
 
-    /// Transcribes audio file using gpt-4o-transcribe
+    /// Transcribes audio file using Whisper API
     /// - Parameters:
     ///   - fileURL: URL of the audio file to transcribe
+    ///   - model: The model to use (e.g., "whisper-1")
     ///   - language: Language code (e.g., "en")
     /// - Returns: Transcribed text
     /// - Throws: TranscriptionError if transcription fails
-    public func transcribe(audioFile fileURL: URL, language: String = "en") async throws -> String {
+    public func transcribe(
+        audioFile fileURL: URL,
+        model: String = AppConfig.API.transcriptionModel,
+        language: String = "en"
+    ) async throws -> String {
         let startTime = Date()
 
         logHandler?(DebugLog(
             event: "Transcription Started",
             details: [
-                "model": AppConfig.API.transcriptionModel,
+                "model": model,
                 "language": language,
                 "file": fileURL.lastPathComponent
             ]
@@ -106,7 +113,7 @@ public final class TranscriptionService {
         let httpBody = try createMultipartBody(
             fileURL: fileURL,
             boundary: boundary,
-            model: AppConfig.API.transcriptionModel,
+            model: model,
             language: language
         )
         request.httpBody = httpBody

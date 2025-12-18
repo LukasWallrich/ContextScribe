@@ -353,6 +353,39 @@ public final class AudioEngineService: NSObject {
         return value
     }
 
+    /// Creates a copy of the current recording file for partial transcription
+    /// - Returns: URL of the copied file, or nil if not recording
+    public func createPartialRecordingCopy() -> URL? {
+        lock.lock()
+        guard isRecording, let writer = audioFileWriter else {
+            lock.unlock()
+            return nil
+        }
+        let currentURL = writer.outputURL
+        lock.unlock()
+
+        let tempURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathExtension("wav")
+
+        do {
+            // We need to be careful here because the file is being written to.
+            // AVAudioFile doesn't always flush immediately.
+            // However, for partials, we can just try to copy it.
+            if FileManager.default.fileExists(atPath: currentURL.path) {
+                try FileManager.default.copyItem(at: currentURL, to: tempURL)
+                return tempURL
+            }
+        } catch {
+            logHandler?(DebugLog(
+                event: "Partial Copy Failed",
+                details: ["error": error.localizedDescription]
+            ))
+        }
+
+        return nil
+    }
+
     /// Deletes a recording file
     public func deleteRecording(at url: URL) {
         try? FileManager.default.removeItem(at: url)

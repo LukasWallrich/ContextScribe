@@ -8,11 +8,12 @@ public class FloatingHUDWindow: NSWindow {
 
     public enum HUDState: Equatable {
         case preBuffering              // NEW: Waiting for voice
-        case recording(profile: String, availableModes: [String])
+        case recording(profile: String, availableModes: [String], partialText: String? = nil)
         case inactivityPrompt          // NEW: "Still recording?" prompt
         case transcribing              // Transcription phase
         case refining                  // Refinement phase
         case success
+        case successWithWarning(message: String)
         case error(message: String)
         case hidden
 
@@ -27,8 +28,8 @@ public class FloatingHUDWindow: NSWindow {
             switch (lhs, rhs) {
             case (.preBuffering, .preBuffering):
                 return true
-            case let (.recording(p1, m1), .recording(p2, m2)):
-                return p1 == p2 && m1 == m2
+            case let (.recording(p1, m1, t1), .recording(p2, m2, t2)):
+                return p1 == p2 && m1 == m2 && t1 == t2
             case (.inactivityPrompt, .inactivityPrompt):
                 return true
             case (.transcribing, .transcribing):
@@ -37,6 +38,8 @@ public class FloatingHUDWindow: NSWindow {
                 return true
             case (.success, .success):
                 return true
+            case let (.successWithWarning(m1), .successWithWarning(m2)):
+                return m1 == m2
             case let (.error(m1), .error(m2)):
                 return m1 == m2
             case (.hidden, .hidden):
@@ -50,6 +53,7 @@ public class FloatingHUDWindow: NSWindow {
     // MARK: - Properties
 
     private var hudState: HUDState = .hidden
+    private var isPositionFixed = false
     private let offsetFromCursor: CGFloat
     private let cursorPositionService: CursorPositionService
     public var onModeSelected: ((String) -> Void)?
@@ -58,7 +62,7 @@ public class FloatingHUDWindow: NSWindow {
     // Audio level tracking for waveform visualization
     private var currentAudioLevel: Float = -120
     private var levelHistory: [Float] = []
-    private let maxHistoryCount = 30  // 3 seconds at 10Hz
+    private let maxHistoryCount = 60  // Increased to fill 300px width (approx 52 bars)
 
     // MARK: - Initialization
 
@@ -85,7 +89,7 @@ public class FloatingHUDWindow: NSWindow {
         self.isOpaque = false
         self.backgroundColor = .clear
         self.hasShadow = true
-        self.level = .floating
+        self.level = .statusBar // Higher level to ensure it's above most windows
         self.collectionBehavior = [.canJoinAllSpaces, .stationary]
 
         // Set initial content
@@ -112,6 +116,7 @@ public class FloatingHUDWindow: NSWindow {
         // Fresh waveform for each recording session (including pre-buffer)
         if isAudioState(state) && !isAudioState(previousState) {
             clearAudioLevels()
+            isPositionFixed = false // Reset position lock for new session
         }
 
         hudState = state
@@ -122,11 +127,16 @@ public class FloatingHUDWindow: NSWindow {
             show()
         } else {
             hide()
+            isPositionFixed = false // Reset when hidden
         }
 
         // Auto-hide success/error states after delay
         if case .success = state {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.setState(.hidden)
+            }
+        } else if case .successWithWarning = state {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
                 self?.setState(.hidden)
             }
         } else if case .error = state {
@@ -173,7 +183,10 @@ public class FloatingHUDWindow: NSWindow {
 
     /// Shows the HUD window
     private func show() {
-        positionWindow()
+        if !isPositionFixed {
+            positionWindow()
+            isPositionFixed = true
+        }
         self.orderFrontRegardless()
         self.alphaValue = 0
         NSAnimationContext.runAnimationGroup { context in
@@ -345,7 +358,7 @@ struct HUDContentView: View {
                         .foregroundColor(.primary)
 
                     if let subtitle = subtitle {
-                        if case .recording(_, let availableModes) = state, !availableModes.isEmpty {
+                        if case .recording(_, let availableModes, _) = state, !availableModes.isEmpty {
                             // Clickable mode selector
                             Menu {
                                 ForEach(availableModes, id: \.self) { mode in
@@ -390,13 +403,30 @@ struct HUDContentView: View {
 
             // Show waveform during preBuffering, recording, and inactivityPrompt states
             if shouldShowWaveform {
-                WaveformView(
-                    levelHistory: levelHistory,
-                    isActive: isRecordingState
-                )
-                .padding(.horizontal, 4)
+                VStack(spacing: 4) {
+                    if case .recording(_, _, let partialText) = state, let text = partialText, !text.isEmpty {
+                        VStack {
+                            Spacer(minLength: 0)
+                            Text(text)
+                                .font(.system(.caption, design: .monospaced))
+                                .foregroundColor(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(height: 45, alignment: .bottom)
+                        .clipped()
+                        .padding(.horizontal, 4)
+                    }
+
+                    WaveformView(
+                        levelHistory: levelHistory,
+                        isActive: isRecordingState
+                    )
+                    .padding(.horizontal, 4)
+                }
             }
         }
+        .frame(width: 300)
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         .background(
@@ -450,6 +480,8 @@ struct HUDContentView: View {
             return Image(systemName: "sparkles")
         case .success:
             return Image(systemName: "checkmark.circle.fill")
+        case .successWithWarning:
+            return Image(systemName: "exclamationmark.triangle.fill")
         case .error:
             return Image(systemName: "exclamationmark.circle.fill")
         case .hidden:
@@ -471,6 +503,8 @@ struct HUDContentView: View {
             return .purple
         case .success:
             return .green
+        case .successWithWarning:
+            return .orange
         case .error:
             return .red
         case .hidden:
@@ -492,6 +526,8 @@ struct HUDContentView: View {
             return .purple.opacity(0.3)
         case .success:
             return .green.opacity(0.3)
+        case .successWithWarning:
+            return .orange.opacity(0.3)
         case .error:
             return .red.opacity(0.3)
         case .hidden:
@@ -513,6 +549,8 @@ struct HUDContentView: View {
             return "Refining..."
         case .success:
             return "Done"
+        case .successWithWarning:
+            return "Done (with warning)"
         case .error:
             return "Error"
         case .hidden:
@@ -524,7 +562,7 @@ struct HUDContentView: View {
         switch state {
         case .preBuffering:
             return "Waiting for voice..."  // NEW
-        case .recording(let profile, _):
+        case .recording(let profile, _, _):
             return profile
         case .inactivityPrompt:
             return "Release Fn to stop"    // NEW
@@ -532,6 +570,10 @@ struct HUDContentView: View {
             return "Converting speech to text"
         case .refining:
             return "Polishing output"
+        case .success:
+            return nil
+        case .successWithWarning(let message):
+            return message
         case .error(let message):
             return message
         default:
@@ -545,7 +587,6 @@ struct HUDContentView: View {
 struct WaveformView: View {
     let levelHistory: [Float]
     let isActive: Bool
-    private let minimumBarCount = 24
 
     // Convert dB to normalized 0-1 range
     // Typical range: -60dB (silence) to 0dB (max)
@@ -558,8 +599,13 @@ struct WaveformView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            HStack(spacing: 2) {
-                let levels = paddedLevels(from: levelHistory)
+            let barWidth: CGFloat = 3
+            let spacing: CGFloat = 2
+            let totalBarWidth = barWidth + spacing
+            let maxBars = Int(geometry.size.width / totalBarWidth)
+
+            HStack(spacing: spacing) {
+                let levels = processedLevels(from: levelHistory, maxCount: maxBars)
 
                 ForEach(Array(levels.enumerated()), id: \.offset) { index, level in
                     let normalized = normalizedLevel(level)
@@ -567,7 +613,7 @@ struct WaveformView: View {
 
                     RoundedRectangle(cornerRadius: 1)
                         .fill(barColor(forNormalizedLevel: normalized))
-                        .frame(width: 3, height: barHeight)
+                        .frame(width: barWidth, height: barHeight)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -575,13 +621,14 @@ struct WaveformView: View {
         .frame(height: 24)
     }
 
-    private func paddedLevels(from history: [Float]) -> [Float] {
-        let paddingNeeded = max(minimumBarCount - history.count, 0)
-        if paddingNeeded == 0 {
-            return history
+    private func processedLevels(from history: [Float], maxCount: Int) -> [Float] {
+        if history.count >= maxCount {
+            return Array(history.suffix(maxCount))
+        } else {
+            // Pad with silence at the end to fill the width
+            let paddingNeeded = max(0, maxCount - history.count)
+            return history + Array(repeating: Float(-60), count: paddingNeeded)
         }
-
-        return history + Array(repeating: Float(-60), count: paddingNeeded)
     }
 
     private func barColor(forNormalizedLevel normalized: CGFloat) -> Color {
@@ -614,7 +661,7 @@ struct WaveformView: View {
 #Preview {
     VStack(spacing: 20) {
         HUDContentView(
-            state: .recording(profile: "Email", availableModes: ["Standard", "Email", "Code", "Chat"]),
+            state: .recording(profile: "Email", availableModes: ["Standard", "Email", "Code", "Chat"], partialText: "I am writing an email to..."),
             audioLevel: -35,
             levelHistory: [-50, -45, -40, -35, -30, -28, -35, -42, -50, -55, -45, -38, -32, -28, -25, -30, -38, -45, -50, -55],
             onModeSelected: { _ in },

@@ -387,6 +387,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         stateBindingsConfigured = true
 
         // Sync coordinator settings
+        coordinator.apiBaseURL = state.apiBaseURL
+        coordinator.transcriptionModel = state.transcriptionModel
         coordinator.contextEnabled = state.contextEnabled
         coordinator.language = state.language
         coordinator.safetyTimeout = state.safetyTimeout
@@ -430,6 +432,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         state.objectWillChange.sink { [weak self, weak state] _ in
             Task { @MainActor in
                 guard let self = self, let state = state else { return }
+                self.coordinator?.apiBaseURL = state.apiBaseURL
+                self.coordinator?.transcriptionModel = state.transcriptionModel
                 self.coordinator?.contextEnabled = state.contextEnabled
                 self.coordinator?.language = state.language
                 self.coordinator?.safetyTimeout = state.safetyTimeout
@@ -459,6 +463,8 @@ class AppState: ObservableObject {
     @Published var isRecording = false
     @Published var isProcessing = false
     @Published var lastError: String?
+    @Published var apiBaseURL = AppConfig.StateDefaults.apiBaseURL
+    @Published var transcriptionModel = AppConfig.StateDefaults.transcriptionModel
     @Published var contextEnabled = true
     @Published var safetyTimeout: Double = 300.0
     @Published var language = "en"
@@ -548,6 +554,8 @@ class AppState: ObservableObject {
 
     private func loadSettings() {
         let defaults = UserDefaults.standard
+        apiBaseURL = defaults.string(forKey: "apiBaseURL") ?? AppConfig.StateDefaults.apiBaseURL
+        transcriptionModel = defaults.string(forKey: "transcriptionModel") ?? AppConfig.StateDefaults.transcriptionModel
         contextEnabled = defaults.bool(forKey: "contextEnabled", default: AppConfig.StateDefaults.contextEnabled)
         safetyTimeout = defaults.double(forKey: "safetyTimeout", default: AppConfig.StateDefaults.safetyTimeout)
         language = defaults.string(forKey: "language") ?? AppConfig.StateDefaults.language
@@ -578,6 +586,8 @@ class AppState: ObservableObject {
 
     func saveSettings() {
         let defaults = UserDefaults.standard
+        defaults.set(apiBaseURL, forKey: "apiBaseURL")
+        defaults.set(transcriptionModel, forKey: "transcriptionModel")
         defaults.set(contextEnabled, forKey: "contextEnabled")
         defaults.set(safetyTimeout, forKey: "safetyTimeout")
         defaults.set(language, forKey: "language")

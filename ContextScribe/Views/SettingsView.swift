@@ -276,6 +276,46 @@ struct AccountSettingsView: View {
                 }
             }
 
+            Divider()
+
+            // Advanced API Settings
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Advanced API Settings")
+                    .font(.headline)
+
+                SettingRow(
+                    title: "API Base URL",
+                    subtitle: "Change this to use Groq or other OpenAI-compatible APIs"
+                ) {
+                    TextField("https://api.openai.com/v1", text: $appState.apiBaseURL)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 250)
+                        .onChange(of: appState.apiBaseURL) { _ in
+                            appState.saveSettings()
+                        }
+                }
+
+                SettingRow(
+                    title: "Transcription Model",
+                    subtitle: "Model used for speech-to-text (e.g., whisper-1)"
+                ) {
+                    TextField("whisper-1", text: $appState.transcriptionModel)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 250)
+                        .onChange(of: appState.transcriptionModel) { _ in
+                            appState.saveSettings()
+                        }
+                }
+                
+                if appState.apiBaseURL.contains("groq.com") {
+                    Text("Tip: For Groq, use model 'whisper-large-v3-turbo' for maximum speed.")
+                        .font(.caption)
+                        .foregroundColor(.blue)
+                }
+            }
+
+            Divider()
+
             // Usage Stats
             VStack(alignment: .leading, spacing: 12) {
                 Text("Usage this session")

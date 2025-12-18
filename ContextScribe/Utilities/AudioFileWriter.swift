@@ -26,7 +26,7 @@ public final class AudioFileWriter {
     // MARK: - Properties
 
     private var audioFile: AVAudioFile?
-    private let outputURL: URL
+    public let outputURL: URL
     private let lock = NSLock()
     private var _isActive = false
     private var finalized = false
