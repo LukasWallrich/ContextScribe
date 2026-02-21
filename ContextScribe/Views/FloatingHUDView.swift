@@ -427,7 +427,9 @@ struct HUDContentView: View {
 
                     WaveformView(
                         levelHistory: viewModel.levelHistory,
-                        isActive: isRecordingState
+                        isActive: isRecordingState,
+                        isProcessing: isProcessingState,
+                        processingColor: processingColor
                     )
                     .padding(.horizontal, 4)
                 }
@@ -450,7 +452,7 @@ struct HUDContentView: View {
     // Computed properties for waveform visibility
     private var shouldShowWaveform: Bool {
         switch viewModel.state {
-        case .preBuffering, .recording, .inactivityPrompt:
+        case .preBuffering, .recording, .inactivityPrompt, .transcribing, .refining:
             return true
         default:
             return false
@@ -462,6 +464,26 @@ struct HUDContentView: View {
             return true
         }
         return false
+    }
+
+    private var isProcessingState: Bool {
+        switch viewModel.state {
+        case .transcribing, .refining:
+            return true
+        default:
+            return false
+        }
+    }
+
+    private var processingColor: Color {
+        switch viewModel.state {
+        case .transcribing:
+            return .blue
+        case .refining:
+            return .purple
+        default:
+            return .blue
+        }
     }
 
     private var shouldShowCancelButton: Bool {
@@ -594,6 +616,10 @@ struct HUDContentView: View {
 struct WaveformView: View {
     let levelHistory: [Float]
     let isActive: Bool
+    let isProcessing: Bool
+    var processingColor: Color = .blue
+
+    @State private var shimmerPhase: CGFloat = 0
 
     // Convert dB to normalized 0-1 range
     // Typical range: -60dB (silence) to 0dB (max)
@@ -619,13 +645,32 @@ struct WaveformView: View {
                     let barHeight = max(2, geometry.size.height * normalized)
 
                     RoundedRectangle(cornerRadius: 1)
-                        .fill(barColor(forNormalizedLevel: normalized))
+                        .fill(barColor(forNormalizedLevel: normalized, barIndex: index, totalBars: maxBars))
                         .frame(width: barWidth, height: barHeight)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(height: 24)
+        .onChange(of: isProcessing) { newValue in
+            if newValue {
+                startShimmer()
+            } else {
+                shimmerPhase = 0
+            }
+        }
+        .onAppear {
+            if isProcessing {
+                startShimmer()
+            }
+        }
+    }
+
+    private func startShimmer() {
+        shimmerPhase = 0
+        withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
+            shimmerPhase = 1.0
+        }
     }
 
     private func processedLevels(from history: [Float], maxCount: Int) -> [Float] {
@@ -638,7 +683,20 @@ struct WaveformView: View {
         }
     }
 
-    private func barColor(forNormalizedLevel normalized: CGFloat) -> Color {
+    private func barColor(forNormalizedLevel normalized: CGFloat, barIndex: Int = 0, totalBars: Int = 1) -> Color {
+        if isProcessing {
+            // Shimmer: a highlight band sweeps left-to-right across the bars
+            let barPosition = CGFloat(barIndex) / CGFloat(max(1, totalBars - 1))
+            let shimmerWidth: CGFloat = 0.3
+            let distance = abs(barPosition - shimmerPhase)
+            let wrappedDistance = min(distance, 1.0 - distance)
+            let shimmerIntensity = max(0, 1.0 - (wrappedDistance / shimmerWidth))
+
+            let baseOpacity = 0.25 + 0.35 * Double(normalized)
+            let highlightBoost = 0.4 * Double(shimmerIntensity)
+            return processingColor.opacity(baseOpacity + highlightBoost)
+        }
+
         // Keep inactive states subdued
         if !isActive {
             return Color.gray.opacity(0.4 + 0.3 * Double(normalized))
