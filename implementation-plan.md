@@ -2,7 +2,7 @@
 
 ## Overview
 
-Build a macOS menu bar application for intelligent dictation that captures audio, transcribes via gpt-4o-transcribe, and refines text using gpt-5-nano with context awareness.
+Build a macOS menu bar application for intelligent dictation that captures audio, transcribes via `whisper-1`, and refines text using gpt-5-nano with context awareness.
 
 **Tech Stack:** Swift/SwiftUI, macOS native, OpenAI API
 
@@ -30,7 +30,7 @@ ContextScribe/
 │   └── ContextData.swift                # Context data model
 ├── Services/
 │   ├── KeychainService.swift            # Secure API key storage
-│   ├── AudioCaptureService.swift        # Microphone recording
+│   ├── AudioEngineService.swift        # Microphone recording
 │   ├── ContextManagerService.swift      # Context gathering
 │   ├── TranscriptionService.swift       # OpenAI API calls
 │   └── InjectionService.swift           # Atomic paste logic
@@ -79,12 +79,12 @@ struct AppConfig {
 
 ---
 
-## Phase 4: Audio Capture Module
+## Phase 4: Audio Engine Recording Module
 
-### 4.1 AudioCaptureService.swift
+### 4.1 AudioEngineService.swift
 - Use AVFoundation for recording
 - Configure AVAudioRecorder:
-  - Format: m4a (AAC)
+  - Format: wav (PCM)
   - Sample rate: 16kHz
   - Channels: 1 (mono)
 - Start/stop recording methods
@@ -94,13 +94,13 @@ struct AppConfig {
 - Monitor audio levels during recording
 - Implement VAD logic:
   - Track consecutive silence duration
-  - Trigger auto-stop after 2.0s below -45dB
+  - Trigger inactivity handling (prompt ~30s silence; stop ~40s silence)
 - Safety valve: stop after configurable timeout (default 300s)
 
 ### 4.3 Recording Flow
 1. User triggers hotkey (hold to record)
 2. Start recording + level monitoring
-3. Auto-stop on 2s silence OR manual release OR safety timeout
+3. Stop on manual release/toggle, or auto-stop after inactivity timeout; safety timeout is a backstop
 4. Return audio file URL
 
 ---
@@ -146,7 +146,7 @@ let profileMap: [String: DictationProfile] = [
 ## Phase 6: API Pipeline
 
 ### 6.1 TranscriptionService.swift
-**Step 1: Transcription (gpt-4o-transcribe)**
+**Step 1: Transcription (`whisper-1`)**
 - Endpoint: OpenAI Audio Transcription API
 - Send m4a file
 - Language parameter (configurable, default "en")
@@ -370,7 +370,7 @@ class AppState: ObservableObject {
 | 1 | AppConfig.swift | Constants |
 | 2 | KeychainService.swift | Secure storage |
 | 2 | SettingsView.swift | Configuration UI |
-| 3 | AudioCaptureService.swift | Recording |
+| 3 | AudioEngineService.swift | Recording |
 | 3 | AudioLevelMonitor.swift | VAD |
 | 4 | ContextManagerService.swift | Context gathering |
 | 4 | AccessibilityHelper.swift | AX API wrapper |

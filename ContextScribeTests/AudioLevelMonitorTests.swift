@@ -120,15 +120,21 @@ final class AudioLevelMonitorTests: XCTestCase {
         }
 
         monitor.startMonitoring()
-        monitor.updateLevel(-30.0) // Above threshold
-
-        // Wait longer than inactivity timeout and verify it was not triggered
-        let expectation = XCTestExpectation(description: "Wait period")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
-            expectation.fulfill()
+        // Keep reporting above-threshold levels so silence timer keeps resetting.
+        let expectation = XCTestExpectation(description: "Sustained voice activity")
+        func sendVoicePulse(_ remaining: Int) {
+            if remaining == 0 {
+                expectation.fulfill()
+                return
+            }
+            monitor.updateLevel(-30.0)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                sendVoicePulse(remaining - 1)
+            }
         }
 
-        wait(for: [expectation], timeout: 4.0)
+        sendVoicePulse(12) // ~3s of sustained activity
+        wait(for: [expectation], timeout: 4.5)
         XCTAssertFalse(timeoutTriggered)
     }
 

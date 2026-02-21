@@ -134,11 +134,11 @@ final class ContextDataTests: XCTestCase {
         XCTAssertEqual(truncated.clipboardText, text)
     }
 
-    func testTruncatingClipboardWithZeroLimitRemovesClipboard() {
+    func testTruncatingClipboardWithZeroLimitKeepsClipboard() {
         let context = ContextData(clipboardText: "Clipboard text")
         let truncated = context.truncatingClipboard(to: 0)
 
-        XCTAssertNil(truncated.clipboardText)
+        XCTAssertEqual(truncated.clipboardText, "Clipboard text")
     }
 
     // MARK: - Codable Tests

@@ -74,7 +74,7 @@ Complete this checklist before each alpha release.
 - [ ] Click menu bar → "Start Dictation"
 - [ ] HUD shows "Listening..." + profile name
 - [ ] Speak: "Hello world" clearly
-- [ ] After 2s silence → HUD shows "Thinking..."
+- [ ] Stop dictation (release Fn or double-tap Fn) → HUD shows "Thinking..."
 - [ ] Text appears in focused app
 - [ ] HUD shows "Done" → auto-hides
 
@@ -84,16 +84,15 @@ Complete this checklist before each alpha release.
 - [ ] Speak: "This is a test"
 - [ ] Release Fn key → text appears
 
-### Silence Detection (VAD)
+### Inactivity Timeout (Silence)
 - [ ] Press Fn, speak: "One"
-- [ ] Pause 2+ seconds (silence)
+- [ ] Stop speaking for ~40 seconds
 - [ ] HUD auto-stops → "Thinking..."
 - [ ] Text appears without releasing Fn
 
 ### Safety Timeout
-- [ ] Settings → Safety Timeout: 10 seconds
-- [ ] Press Fn, hold for 15 seconds
-- [ ] At 10s mark → recording auto-stops
+- [ ] Note: The Settings safety timeout slider is currently not wired into the recording stop logic.
+- [ ] Current behavior uses `AppConfig.Audio.safetyTimeoutSeconds` (300s) via `AudioLevelMonitor`.
 
 ---
 

@@ -17,9 +17,9 @@ ContextScribe is a menu bar application that transforms your voice into perfectl
 
 ### Key Features
 
-- **Voice Activity Detection** - Automatic silence detection (2s @ -45dB)
-- **AI Transcription** - gpt-4o-transcribe
-- **Context-Aware Refinement** - GPT-5-nano with clipboard & window awareness
+- **Inactivity Handling** - Prompt after ~30s silence; auto-stop after ~40s
+- **AI Transcription** - OpenAI `/audio/transcriptions` (default `whisper-1`, configurable)
+- **Context-Aware Refinement** - GPT models (default `gpt-5-nano`) with clipboard & window awareness
 - **Profile Detection** - Auto-formats for Email, Code, Chat, or Standard contexts
 - **Atomic Paste** - Clipboard backup/restore ensures no data loss
 - **Secure** - Keychain API key storage
@@ -92,7 +92,7 @@ Your key is stored securely in macOS Keychain.
 - **Hold Fn** to start recording, release to stop
 - **Or double-tap Fn** to toggle recording on/off without holding
 - Speak naturally (HUD shows "Listening...")
-- **Release Fn**, double-tap again, or wait 2 seconds of silence
+- **Release Fn** or double-tap again (or let it time out after ~40s of silence)
 - Watch text appear in focused application
 
 ---
@@ -221,11 +221,11 @@ OPENAI_API_KEY=sk-... swift test
 
 ### API Configuration
 
-- **Transcription Model:** gpt-4o-transcribe
-- **Refinement:** GPT-5-nano (`gpt-5-nano`)
-- **Audio Format:** m4a (AAC), 16kHz, mono
-- **VAD Threshold:** -45dB, 2.0s silence
-- **Safety Timeout:** 300s (5 min) default, user-configurable
+- **Transcription Model:** `whisper-1` by default (configurable in Settings)
+- **Refinement Model:** `gpt-5-nano` by default (configurable in Settings)
+- **Audio Format:** WAV (16kHz, mono, PCM)
+- **Inactivity Handling:** prompt after ~30s silence; auto-stop after ~40s
+- **Safety Timeout:** currently 300s (5 min) via `AppConfig.Audio.safetyTimeoutSeconds` (Settings wiring WIP)
 
 ---
 
@@ -233,8 +233,8 @@ OPENAI_API_KEY=sk-... swift test
 
 ### Data Collection
 ContextScribe does **NOT** collect or transmit any telemetry, analytics, or usage data to any servers except:
-- Audio recordings sent to gpt-4o-transcribe for transcription
-- Context + transcript sent to OpenAI GPT-5-nano for refinement
+- Audio recordings sent to OpenAI `/audio/transcriptions` for transcription (model configurable; default `whisper-1`)
+- Context + transcript sent to OpenAI `chat/completions` for refinement (model configurable; default `gpt-5-nano`)
 
 ### Data Storage
 - **API Keys** - Stored in macOS Keychain (encrypted)
@@ -244,8 +244,7 @@ ContextScribe does **NOT** collect or transmit any telemetry, analytics, or usag
 
 ### Permissions Required
 - **Microphone** - Record your voice for transcription
-- **Accessibility** - Read window title, clipboard, and simulate paste
-- **Automation** - Send paste command (Cmd+V) to active app
+- **Accessibility** - Read window title/clipboard and simulate paste
 - **Network** - API calls to OpenAI (api.openai.com)
 
 ---
@@ -276,13 +275,10 @@ A: Fn is ergonomic (thumb press) and rarely used for dictation-length holds. Cus
 A: No, v0.1 requires internet for OpenAI API. Offline mode planned for v0.3.
 
 **Q: How much does it cost to use?**
-A: You pay only for OpenAI API usage:
-- gpt-4o-transcribe: ~$0.006 per minute of audio
-- gpt-5-nano: ~$0.0001 per request
-- Example: 100 minutes = ~$0.60 total
+A: Costs depend on the transcription/refinement models you select. See OpenAI pricing for the models you use.
 
 **Q: What languages are supported?**
-A: All languages supported by gpt-4o-transcribe (98+ languages). Select in Settings → Dictation.
+A: Language support depends on the transcription model you select (default `whisper-1`). Select in Settings → Dictation.
 
 ---
 
@@ -296,12 +292,12 @@ ContextScribe v0.1 - Proprietary Software
 ## Acknowledgments
 
 Built with:
-- OpenAI gpt-4o-transcribe - Speech recognition
+- OpenAI `whisper-1` - Speech recognition
 - OpenAI GPT-5-nano - Text refinement
 - Swift & SwiftUI - macOS development
 - SF Symbols - Icons
 
 ---
 
-**Last Updated:** 2025-12-07
+**Last Updated:** 2025-12-18
 **Build:** v0.1.0 (1)

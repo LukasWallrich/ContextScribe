@@ -165,6 +165,26 @@ final class KeychainServiceTests: XCTestCase {
 
     // MARK: - Service Isolation Tests
 
+    func testSeparateAccountSlotsDoNotOverwriteEachOther() throws {
+        let openAIAccount = "test-openai-slot"
+        let geminiAccount = "test-gemini-slot"
+        let openAIKey = "sk-openai-slot-key"
+        let geminiKey = "AIza-test-gemini-slot-key"
+
+        defer {
+            try? keychainService.deleteAPIKey(forAccount: openAIAccount)
+            try? keychainService.deleteAPIKey(forAccount: geminiAccount)
+        }
+
+        try keychainService.updateAPIKey(openAIKey, forAccount: openAIAccount)
+        try keychainService.updateAPIKey(geminiKey, forAccount: geminiAccount)
+
+        XCTAssertEqual(try keychainService.loadAPIKey(forAccount: openAIAccount), openAIKey)
+        XCTAssertEqual(try keychainService.loadAPIKey(forAccount: geminiAccount), geminiKey)
+        XCTAssertTrue(keychainService.hasAPIKey(forAccount: openAIAccount))
+        XCTAssertTrue(keychainService.hasAPIKey(forAccount: geminiAccount))
+    }
+
     func testMultipleServiceInstances() throws {
         let service1 = KeychainService(
             serviceName: "com.test.service1",

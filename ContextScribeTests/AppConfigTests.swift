@@ -15,7 +15,7 @@ final class AppConfigTests: XCTestCase {
     }
 
     func testAPISettings() {
-        XCTAssertEqual(AppConfig.API.transcriptionModel, "gpt-4o-transcribe")
+        XCTAssertEqual(AppConfig.API.transcriptionModel, "whisper-1")
         XCTAssertEqual(AppConfig.API.refinementModel, "gpt-5-nano")
         XCTAssertEqual(AppConfig.API.apiTimeout, 10.0)
         XCTAssertEqual(AppConfig.API.transcriptionLanguageDefault, "en")
@@ -34,23 +34,26 @@ final class AppConfigTests: XCTestCase {
     func testSystemPromptGeneration() {
         let prompt = AppConfig.systemPrompt(
             profileName: "Email",
-            contextJSON: #"{"app": "Mail", "window": "Inbox"}"#
+            contextJSON: #"{"app": "Mail", "window": "Inbox"}"#,
+            customFormattingRules: "Use bullet points for action items."
         )
 
-        XCTAssertTrue(prompt.contains("**Active Style Profile:** Email"), "Prompt should include profile name")
+        XCTAssertTrue(prompt.contains("**Active Style Profile: Email**"), "Prompt should include profile name")
         XCTAssertTrue(prompt.contains(#"{"app": "Mail", "window": "Inbox"}"#), "Prompt should include context JSON")
-        XCTAssertTrue(prompt.contains("CONTEXTUAL GROUND TRUTH"), "Prompt should include contextual data section")
-        XCTAssertTrue(prompt.contains("PRIME DIRECTIVE: THE SEPARATION OF POWERS"), "Prompt should include mode separation")
+        XCTAssertTrue(prompt.contains("### CANONICAL TOKENS"), "Prompt should include contextual data section")
+        XCTAssertTrue(prompt.contains("### MODE 1: SCRIBE"), "Prompt should include mode separation")
         XCTAssertTrue(prompt.contains("SCRIBE"), "Prompt should include scribe mode")
         XCTAssertTrue(prompt.contains("EDITOR"), "Prompt should include editor mode")
-        XCTAssertTrue(prompt.contains("Formatting Rules:"), "Prompt should include profile formatting rules")
+        XCTAssertTrue(prompt.contains("**Professional Layout:**"), "Prompt should include profile formatting rules")
+        XCTAssertTrue(prompt.contains("**Mode-Specific Rules:**"), "Prompt should include custom mode rules section")
+        XCTAssertTrue(prompt.contains("Use bullet points for action items."), "Prompt should include custom mode rules")
     }
 
     func testSystemPromptWithDifferentProfiles() {
         let codePrompt = AppConfig.systemPrompt(profileName: "Code", contextJSON: "{}")
-        XCTAssertTrue(codePrompt.contains("**Active Style Profile:** Code"))
+        XCTAssertTrue(codePrompt.contains("**Active Style Profile: Code**"))
 
         let chatPrompt = AppConfig.systemPrompt(profileName: "Chat", contextJSON: "{}")
-        XCTAssertTrue(chatPrompt.contains("**Active Style Profile:** Chat"))
+        XCTAssertTrue(chatPrompt.contains("**Active Style Profile: Chat**"))
     }
 }
