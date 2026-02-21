@@ -15,6 +15,9 @@ public struct AppConfig {
         public static let voiceDetectionThreshold: Float = -55.0        // dB (more sensitive for BT mics)
         public static let voiceDetectionDuration: TimeInterval = 0.15   // 150ms
 
+        // Minimum recording duration
+        public static let minimumRecordingDuration: TimeInterval = 3.0  // 3 seconds
+
         // Inactivity handling
         public static let inactivityPromptDelay: TimeInterval = 30.0    // 30 seconds
         public static let inactivityTimeoutDelay: TimeInterval = 40.0   // 40 seconds
@@ -34,8 +37,11 @@ public struct AppConfig {
     // MARK: - API Settings
     public struct API {
         public static let defaultBaseURL = "https://api.openai.com/v1"
+        public static let geminiOpenAIBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
         public static let transcriptionModel = "whisper-1"
         public static let refinementModel = "gpt-5-nano"
+        public static let openAISinglePassModel = "gpt-audio-mini"
+        public static let geminiSinglePassModel = "gemini-3-flash-preview"
         public static let apiTimeout: TimeInterval = 10.0
         public static let transcriptionLanguageDefault = "en"
     }
@@ -43,7 +49,10 @@ public struct AppConfig {
     // MARK: - Security
     public struct Security {
         public static let keychainServiceName = "com.contextscribe.apikey"
-        public static let keychainAccountName = "openai-api-key"
+        public static let openAIKeychainAccountName = "openai-api-key"
+        public static let geminiKeychainAccountName = "gemini-api-key"
+        // Backward compatibility with existing call sites and tests.
+        public static let keychainAccountName = openAIKeychainAccountName
     }
 
     // MARK: - UI Settings
@@ -66,6 +75,20 @@ public static func systemPrompt(
     snippetExpansionRules: String? = nil
 ) -> String {
     let languageName = languageCodeToName(language)
+    let defaultRules = defaultFormattingRules(for: profileName)
+    let modeSpecificRules = customFormattingRules?
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+    let activeFormattingRules: String = {
+        guard let modeSpecificRules, !modeSpecificRules.isEmpty else {
+            return defaultRules
+        }
+        return """
+        \(defaultRules)
+
+        **Mode-Specific Rules:**
+        \(modeSpecificRules)
+        """
+    }()
 
     return """
     You are ContextScribe, a deterministic text engine. 
@@ -94,7 +117,7 @@ public static func systemPrompt(
     - **Budget:** Stay within a ~10% word-change limit. Fix grammar (e.g., "we is" → "we are") but leave the user's unique vocabulary untouched.
 
     **Active Style Profile: \(profileName)**
-    \(defaultFormattingRules(for: profileName))
+    \(activeFormattingRules)
 
     ---
 
@@ -217,6 +240,7 @@ internal static func defaultFormattingRules(for profileName: String) -> String {
         public static let showFloatingHUD: Bool = true
         public static let showLiveTranscriptionPreview: Bool = true
         public static let launchAtLogin: Bool = false
+        public static let useSinglePassGemini: Bool = false
         public static let debuggingEnabled: Bool = false
         public static let saveRecordingsToDownloads: Bool = false
         public static let maxRecentRecordings: Int = 3
