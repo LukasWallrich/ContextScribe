@@ -21,7 +21,7 @@ public final class AudioLevelMonitor: ObservableObject {
     private let voiceThreshold: Float
     private let inactivityPromptDelay: TimeInterval
     private let inactivityTimeoutDelay: TimeInterval
-    private let safetyTimeout: TimeInterval
+    private var safetyTimeout: TimeInterval
 
     // MARK: - State
 
@@ -115,6 +115,12 @@ public final class AudioLevelMonitor: ObservableObject {
         }
         let elapsed = Date().timeIntervalSince(start)
         return max(0, safetyTimeout - elapsed)
+    }
+
+    /// Updates the safety timeout used for future checks.
+    /// Pass 0 or less to disable safety timeout.
+    public func setSafetyTimeout(_ timeout: TimeInterval) {
+        safetyTimeout = max(0, timeout)
     }
 
     // MARK: - Private Methods

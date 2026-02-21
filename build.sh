@@ -6,6 +6,7 @@ APP_NAME="ContextScribe"
 BUNDLE_ID="com.contextscribe.app"
 VERSION="0.1.0"
 BUILD_CONFIG="release"
+SIGNING_IDENTITY="${CODESIGN_IDENTITY:--}"
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "  Building ${APP_NAME} v${VERSION}"
@@ -44,9 +45,15 @@ fi
 echo "\n[6/6] Creating PkgInfo..."
 echo -n "APPL????" > "${BUNDLE_PATH}/Contents/PkgInfo"
 
-# Optional: Code sign (ad-hoc signature for local testing)
-echo "\n[SIGNING] Applying ad-hoc signature..."
-codesign --deep --force --sign - "${BUNDLE_PATH}"
+# Optional: Code sign. Default is ad-hoc for local testing.
+# For stable keychain trust across builds, set CODESIGN_IDENTITY to a persistent identity,
+# e.g. export CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)".
+if [ "${SIGNING_IDENTITY}" = "-" ]; then
+    echo "\n[SIGNING] Applying ad-hoc signature..."
+else
+    echo "\n[SIGNING] Applying signature: ${SIGNING_IDENTITY}"
+fi
+codesign --deep --force --sign "${SIGNING_IDENTITY}" "${BUNDLE_PATH}"
 
 # Success
 echo "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"

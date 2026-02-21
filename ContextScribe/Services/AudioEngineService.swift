@@ -256,7 +256,7 @@ public final class AudioEngineService: NSObject {
         }
         lock.unlock()
 
-        engineQueue.sync {
+        try engineQueue.sync {
             do {
                 // Create file writer (buffers are converted to `targetFormat` before writing)
                 let writer = try AudioFileWriter(outputURL: outputURL, format: targetFormat)
@@ -278,6 +278,7 @@ public final class AudioEngineService: NSObject {
                     event: "Recording Start Failed",
                     details: ["error": error.localizedDescription]
                 ))
+                throw AudioEngineError.recordingFailed(error.localizedDescription)
             }
         }
     }
