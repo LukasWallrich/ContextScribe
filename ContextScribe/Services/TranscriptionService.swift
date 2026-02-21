@@ -228,7 +228,8 @@ public final class TranscriptionService {
         language: String = "en",
         customFormattingRules: String? = nil,
         customVocabulary: String? = nil,
-        snippetExpansionRules: String? = nil
+        snippetExpansionRules: String? = nil,
+        operatorEnabled: Bool = true
     ) async throws -> String {
         let startTime = Date()
 
@@ -284,7 +285,8 @@ public final class TranscriptionService {
             language: language,
             customFormattingRules: customFormattingRules,
             customVocabulary: customVocabulary,
-            snippetExpansionRules: snippetExpansionRules
+            snippetExpansionRules: snippetExpansionRules,
+            operatorEnabled: operatorEnabled
         )
 
         let audioData = try Data(contentsOf: fileURL)
@@ -400,7 +402,8 @@ public final class TranscriptionService {
         language: String = "en",
         customFormattingRules: String? = nil,
         customVocabulary: String? = nil,
-        snippetExpansionRules: String? = nil
+        snippetExpansionRules: String? = nil,
+        operatorEnabled: Bool = true
     ) async throws -> String {
         let startTime = Date()
 
@@ -412,7 +415,8 @@ public final class TranscriptionService {
             language: language,
             customFormattingRules: customFormattingRules,
             customVocabulary: customVocabulary,
-            snippetExpansionRules: snippetExpansionRules
+            snippetExpansionRules: snippetExpansionRules,
+            operatorEnabled: operatorEnabled
         )
 
         logHandler?(DebugLog(
@@ -563,7 +567,8 @@ public final class TranscriptionService {
         model: String = AppConfig.API.refinementModel,
         customFormattingRules: String? = nil,
         customVocabulary: String? = nil,
-        snippetExpansionRules: String? = nil
+        snippetExpansionRules: String? = nil,
+        operatorEnabled: Bool = true
     ) async throws -> String {
         // Extract 2-letter language code for transcription model (en-GB -> en)
         let transcriptionLanguage = String(language.prefix(2)).lowercased()
@@ -580,7 +585,8 @@ public final class TranscriptionService {
                 language: language,
                 customFormattingRules: customFormattingRules,
                 customVocabulary: customVocabulary,
-                snippetExpansionRules: snippetExpansionRules
+                snippetExpansionRules: snippetExpansionRules,
+                operatorEnabled: operatorEnabled
             )
         } catch {
             // If refinement fails, return raw transcription

@@ -403,7 +403,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.language = state.language
         coordinator.safetyTimeout = state.safetyTimeout
         coordinator.refinementModel = state.refinementModel
-        coordinator.useSinglePassGemini = state.useSinglePassGemini
+        coordinator.operatorEnabled = state.operatorEnabled
+        coordinator.useSinglePass = state.useSinglePass
         coordinator.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
         coordinator.maxClipboardLength = state.maxClipboardLength
         coordinator.clipboardMaxAge = state.clipboardMaxAge
@@ -428,15 +429,38 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Sync launch at login state
         state.launchAtLogin = LaunchAtLoginService.shared.isEnabled()
 
+        // Track previous coordinator values for delta computation
+        var prevAudio = coordinator.audioProcessedSeconds
+        var prevRequests = coordinator.requestCount
+        var prevWords = coordinator.wordsProcessed
+
         // Bind coordinator stats to app state
         coordinator.objectWillChange.sink { [weak state, weak coordinator] _ in
             Task { @MainActor in
-                guard let state = state else { return }
-                state.isRecording = coordinator?.isRecording ?? false
-                state.isProcessing = coordinator?.isProcessing ?? false
-                state.lastError = coordinator?.lastError
-                state.audioProcessedSeconds = coordinator?.audioProcessedSeconds ?? 0
-                state.requestCount = coordinator?.requestCount ?? 0
+                guard let state = state, let coordinator = coordinator else { return }
+                state.isRecording = coordinator.isRecording
+                state.isProcessing = coordinator.isProcessing
+                state.lastError = coordinator.lastError
+                state.audioProcessedSeconds = coordinator.audioProcessedSeconds
+                state.requestCount = coordinator.requestCount
+                state.wordsProcessed = coordinator.wordsProcessed
+
+                // Compute deltas and record daily usage
+                let deltaAudio = coordinator.audioProcessedSeconds - prevAudio
+                let deltaRequests = coordinator.requestCount - prevRequests
+                let deltaWords = coordinator.wordsProcessed - prevWords
+
+                if deltaAudio > 0 || deltaRequests > 0 || deltaWords > 0 {
+                    state.recordUsage(
+                        audioSeconds: deltaAudio,
+                        requests: deltaRequests,
+                        words: deltaWords
+                    )
+                }
+
+                prevAudio = coordinator.audioProcessedSeconds
+                prevRequests = coordinator.requestCount
+                prevWords = coordinator.wordsProcessed
             }
         }.store(in: &cancellables)
 
@@ -450,7 +474,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 self.coordinator?.language = state.language
                 self.coordinator?.safetyTimeout = state.safetyTimeout
                 self.coordinator?.refinementModel = state.refinementModel
-                self.coordinator?.useSinglePassGemini = state.useSinglePassGemini
+                self.coordinator?.operatorEnabled = state.operatorEnabled
+                self.coordinator?.useSinglePass = state.useSinglePass
                 self.coordinator?.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
                 self.coordinator?.maxClipboardLength = state.maxClipboardLength
                 self.coordinator?.clipboardMaxAge = state.clipboardMaxAge
@@ -498,12 +523,13 @@ class AppState: ObservableObject {
     @Published var safetyTimeout: Double = 300.0
     @Published var language = "en"
     @Published var refinementModel = AppConfig.StateDefaults.refinementModel
-    @Published var useSinglePassGemini = AppConfig.StateDefaults.useSinglePassGemini
+    @Published var useSinglePass = AppConfig.StateDefaults.useSinglePass
     @Published var maxClipboardLength = AppConfig.Context.maxContextChars
     @Published var clipboardMaxAge: TimeInterval = 600.0 // 10 minutes default
     @Published var allowAppName = true
     @Published var allowWindowTitle = true
     @Published var allowClipboard = true
+    @Published var operatorEnabled = AppConfig.StateDefaults.operatorEnabled
     @Published var showFloatingHUD = true
     @Published var showLiveTranscriptionPreview = AppConfig.StateDefaults.showLiveTranscriptionPreview
     @Published var launchAtLogin = false
@@ -543,12 +569,20 @@ class AppState: ObservableObject {
             UserDefaults.standard.set(requestCount, forKey: "requestCount")
         }
     }
+    @Published var wordsProcessed: Int = 0 {
+        didSet {
+            UserDefaults.standard.set(wordsProcessed, forKey: "wordsProcessed")
+        }
+    }
     @Published var maxRecentRecordings: Int = 3 {
         didSet {
             RecentRecordingsManager.shared.maxRecordings = maxRecentRecordings
             UserDefaults.standard.set(maxRecentRecordings, forKey: "maxRecentRecordings")
         }
     }
+
+    // Daily usage records
+    private(set) var dailyUsageRecords: [DailyUsageRecord] = []
 
     var allowedContextSources: ContextSourcePreferences {
         get {
@@ -590,7 +624,7 @@ class AppState: ObservableObject {
             model: refinementModel,
             baseURL: apiBaseURL
         )
-        return geminiSinglePassCapable && (useSinglePassGemini || providerNeedsSinglePass)
+        return geminiSinglePassCapable && (useSinglePass || providerNeedsSinglePass)
     }
 
     var isLiveTranscriptionPreviewAvailable: Bool {
@@ -606,12 +640,13 @@ class AppState: ObservableObject {
         safetyTimeout = defaults.double(forKey: "safetyTimeout", default: AppConfig.StateDefaults.safetyTimeout)
         language = defaults.string(forKey: "language") ?? AppConfig.StateDefaults.language
         refinementModel = defaults.string(forKey: "refinementModel") ?? AppConfig.StateDefaults.refinementModel
-        useSinglePassGemini = defaults.bool(forKey: "useSinglePassGemini", default: AppConfig.StateDefaults.useSinglePassGemini)
+        useSinglePass = defaults.bool(forKey: "useSinglePass", default: AppConfig.StateDefaults.useSinglePass)
         maxClipboardLength = defaults.integer(forKey: "maxClipboardLength", default: AppConfig.StateDefaults.maxClipboardLength)
         clipboardMaxAge = defaults.double(forKey: "clipboardMaxAge", default: AppConfig.StateDefaults.clipboardMaxAge)
         allowAppName = defaults.bool(forKey: "allowAppName", default: AppConfig.StateDefaults.allowAppName)
         allowWindowTitle = defaults.bool(forKey: "allowWindowTitle", default: AppConfig.StateDefaults.allowWindowTitle)
         allowClipboard = defaults.bool(forKey: "allowClipboard", default: AppConfig.StateDefaults.allowClipboard)
+        operatorEnabled = defaults.bool(forKey: "operatorEnabled", default: AppConfig.StateDefaults.operatorEnabled)
         showFloatingHUD = defaults.bool(forKey: "showFloatingHUD", default: AppConfig.StateDefaults.showFloatingHUD)
         showLiveTranscriptionPreview = defaults.bool(forKey: "showLiveTranscriptionPreview", default: AppConfig.StateDefaults.showLiveTranscriptionPreview)
         debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: AppConfig.StateDefaults.debuggingEnabled)
@@ -621,7 +656,11 @@ class AppState: ObservableObject {
         // Load stats
         audioProcessedSeconds = defaults.integer(forKey: "audioProcessedSeconds")
         requestCount = defaults.integer(forKey: "requestCount")
+        wordsProcessed = defaults.integer(forKey: "wordsProcessed")
         selectedInputDeviceID = defaults.string(forKey: "selectedInputDeviceID")
+
+        // Load daily usage records
+        loadDailyUsageRecords()
 
         // Load recent recordings settings
         maxRecentRecordings = defaults.integer(forKey: "maxRecentRecordings", default: AppConfig.StateDefaults.maxRecentRecordings)
@@ -640,12 +679,13 @@ class AppState: ObservableObject {
         defaults.set(safetyTimeout, forKey: "safetyTimeout")
         defaults.set(language, forKey: "language")
         defaults.set(refinementModel, forKey: "refinementModel")
-        defaults.set(useSinglePassGemini, forKey: "useSinglePassGemini")
+        defaults.set(useSinglePass, forKey: "useSinglePass")
         defaults.set(maxClipboardLength, forKey: "maxClipboardLength")
         defaults.set(clipboardMaxAge, forKey: "clipboardMaxAge")
         defaults.set(allowAppName, forKey: "allowAppName")
         defaults.set(allowWindowTitle, forKey: "allowWindowTitle")
         defaults.set(allowClipboard, forKey: "allowClipboard")
+        defaults.set(operatorEnabled, forKey: "operatorEnabled")
         defaults.set(showFloatingHUD, forKey: "showFloatingHUD")
         defaults.set(showLiveTranscriptionPreview, forKey: "showLiveTranscriptionPreview")
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")
@@ -653,6 +693,7 @@ class AppState: ObservableObject {
         defaults.set(launchAtLogin, forKey: "launchAtLogin")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")
         defaults.set(requestCount, forKey: "requestCount")
+        defaults.set(wordsProcessed, forKey: "wordsProcessed")
         defaults.set(maxRecentRecordings, forKey: "maxRecentRecordings")
         if let selectedInputDeviceID {
             defaults.set(selectedInputDeviceID, forKey: "selectedInputDeviceID")
@@ -719,8 +760,131 @@ class AppState: ObservableObject {
         }
     }
 
+    // MARK: - Daily Usage
+
+    private static let dailyUsageDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
+    private var todayDateString: String {
+        Self.dailyUsageDateFormatter.string(from: Date())
+    }
+
+    func recordUsage(audioSeconds: Int, requests: Int, words: Int) {
+        let today = todayDateString
+        if let idx = dailyUsageRecords.firstIndex(where: { $0.date == today }) {
+            dailyUsageRecords[idx].audioSeconds += audioSeconds
+            dailyUsageRecords[idx].requests += requests
+            dailyUsageRecords[idx].words += words
+        } else {
+            dailyUsageRecords.append(DailyUsageRecord(
+                date: today,
+                audioSeconds: audioSeconds,
+                requests: requests,
+                words: words
+            ))
+        }
+        saveDailyUsageRecords()
+        objectWillChange.send()
+    }
+
+    var usageToday: DailyUsageRecord {
+        let today = todayDateString
+        return dailyUsageRecords.first(where: { $0.date == today })
+            ?? DailyUsageRecord(date: today, audioSeconds: 0, requests: 0, words: 0)
+    }
+
+    var usageLast30Days: DailyUsageRecord {
+        let calendar = Calendar.current
+        let cutoff = calendar.date(byAdding: .day, value: -30, to: Date()) ?? Date()
+        let cutoffString = Self.dailyUsageDateFormatter.string(from: cutoff)
+        let filtered = dailyUsageRecords.filter { $0.date >= cutoffString && $0.date != "cumulative" }
+        return DailyUsageRecord(
+            date: "last30",
+            audioSeconds: filtered.reduce(0) { $0 + $1.audioSeconds },
+            requests: filtered.reduce(0) { $0 + $1.requests },
+            words: filtered.reduce(0) { $0 + $1.words }
+        )
+    }
+
+    var usageLifetime: DailyUsageRecord {
+        DailyUsageRecord(
+            date: "lifetime",
+            audioSeconds: dailyUsageRecords.reduce(0) { $0 + $1.audioSeconds },
+            requests: dailyUsageRecords.reduce(0) { $0 + $1.requests },
+            words: dailyUsageRecords.reduce(0) { $0 + $1.words }
+        )
+    }
+
+    private func loadDailyUsageRecords() {
+        guard let data = UserDefaults.standard.data(forKey: "dailyUsageRecords"),
+              let records = try? JSONDecoder().decode([DailyUsageRecord].self, from: data) else {
+            dailyUsageRecords = []
+            return
+        }
+        dailyUsageRecords = records
+        collapseDailyUsageRecords()
+    }
+
+    private func saveDailyUsageRecords() {
+        if let data = try? JSONEncoder().encode(dailyUsageRecords) {
+            UserDefaults.standard.set(data, forKey: "dailyUsageRecords")
+        }
+    }
+
+    /// Collapse records older than 30 days into a single cumulative bucket
+    private func collapseDailyUsageRecords() {
+        let calendar = Calendar.current
+        let cutoff = calendar.date(byAdding: .day, value: -30, to: Date()) ?? Date()
+        let cutoffString = Self.dailyUsageDateFormatter.string(from: cutoff)
+
+        var cumulativeAudio = 0
+        var cumulativeRequests = 0
+        var cumulativeWords = 0
+        var recentRecords: [DailyUsageRecord] = []
+
+        for record in dailyUsageRecords {
+            if record.date == "cumulative" {
+                cumulativeAudio += record.audioSeconds
+                cumulativeRequests += record.requests
+                cumulativeWords += record.words
+            } else if record.date < cutoffString {
+                cumulativeAudio += record.audioSeconds
+                cumulativeRequests += record.requests
+                cumulativeWords += record.words
+            } else {
+                recentRecords.append(record)
+            }
+        }
+
+        if cumulativeAudio > 0 || cumulativeRequests > 0 || cumulativeWords > 0 {
+            recentRecords.insert(DailyUsageRecord(
+                date: "cumulative",
+                audioSeconds: cumulativeAudio,
+                requests: cumulativeRequests,
+                words: cumulativeWords
+            ), at: 0)
+        }
+
+        dailyUsageRecords = recentRecords
+        saveDailyUsageRecords()
+    }
+
     private let audioInputMonitor = AudioInputDeviceMonitor()
     private let permissionService = PermissionService()
+}
+
+// MARK: - Daily Usage Record
+
+struct DailyUsageRecord: Codable, Identifiable {
+    let date: String          // "yyyy-MM-dd" or "cumulative"
+    var audioSeconds: Int
+    var requests: Int
+    var words: Int
+    var id: String { date }
 }
 
 // MARK: - UserDefaults Extension

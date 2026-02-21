@@ -28,6 +28,14 @@ public final class DictationCoordinator: ObservableObject {
         }
     }
 
+    @Published public private(set) var wordsProcessed: Int = 0 {
+        didSet {
+            if wordsProcessed != oldValue {
+                objectWillChange.send()
+            }
+        }
+    }
+
     // MARK: - Services
 
     private let audioEngineService: AudioEngineService
@@ -66,7 +74,8 @@ public final class DictationCoordinator: ObservableObject {
     }
     public var transcriptionModel = AppConfig.API.transcriptionModel
     public var refinementModel = AppConfig.API.refinementModel
-    public var useSinglePassGemini = false
+    public var operatorEnabled = true
+    public var useSinglePass = false
     public var showLiveTranscriptionPreview = true
     public var modeManager: ModeManager?
     public var vocabularyManager: CustomVocabularyManager?
@@ -508,11 +517,28 @@ public final class DictationCoordinator: ObservableObject {
             ))
 
             func runTwoStepPipeline() async throws -> (text: String, refinementFailed: Bool) {
-                let rawText = try await transcriptionService.transcribe(
-                    audioFile: audioURL,
-                    model: transcriptionModel,
-                    language: String(language.prefix(2)).lowercased()
-                )
+                // Whisper always lives on OpenAI — temporarily swap URL if needed
+                let needsURLSwap = !transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
+                let savedURL = apiBaseURL
+                if needsURLSwap {
+                    transcriptionService.baseURL = AppConfig.API.defaultBaseURL
+                }
+                let rawText: String
+                do {
+                    rawText = try await transcriptionService.transcribe(
+                        audioFile: audioURL,
+                        model: transcriptionModel,
+                        language: String(language.prefix(2)).lowercased()
+                    )
+                } catch {
+                    if needsURLSwap {
+                        transcriptionService.baseURL = savedURL
+                    }
+                    throw error
+                }
+                if needsURLSwap {
+                    transcriptionService.baseURL = savedURL
+                }
 
                 guard isProcessing else { return (rawText, false) }
 
@@ -525,7 +551,8 @@ public final class DictationCoordinator: ObservableObject {
                         language: language,
                         customFormattingRules: customFormattingRules,
                         customVocabulary: customVocabulary,
-                        snippetExpansionRules: snippetRules
+                        snippetExpansionRules: snippetRules,
+                        operatorEnabled: operatorEnabled
                     )
                     return (refinedText, false)
                 } catch {
@@ -563,7 +590,8 @@ public final class DictationCoordinator: ObservableObject {
                         language: language,
                         customFormattingRules: customFormattingRules,
                         customVocabulary: customVocabulary,
-                        snippetExpansionRules: snippetRules
+                        snippetExpansionRules: snippetRules,
+                        operatorEnabled: operatorEnabled
                     )
                     refinementFailed = false
                 } catch {
@@ -593,7 +621,9 @@ public final class DictationCoordinator: ObservableObject {
             // Check if cancelled during refinement
             guard isProcessing else { return }
 
-            // Update request count
+            // Update stats
+            let wordCount = refinedText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+            wordsProcessed += wordCount
             requestCount += 1
 
             logHandler?(DebugLog(
@@ -798,7 +828,7 @@ public final class DictationCoordinator: ObservableObject {
             model: refinementModel,
             baseURL: apiBaseURL
         )
-        let shouldUseSinglePass = singlePassModelCapable && (useSinglePassGemini || providerNeedsSinglePass)
+        let shouldUseSinglePass = singlePassModelCapable && (useSinglePass || providerNeedsSinglePass)
         return (providerNeedsSinglePass, singlePassModelCapable, shouldUseSinglePass)
     }
 

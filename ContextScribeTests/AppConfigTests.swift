@@ -44,9 +44,26 @@ final class AppConfigTests: XCTestCase {
         XCTAssertTrue(prompt.contains("### MODE 1: SCRIBE"), "Prompt should include mode separation")
         XCTAssertTrue(prompt.contains("SCRIBE"), "Prompt should include scribe mode")
         XCTAssertTrue(prompt.contains("EDITOR"), "Prompt should include editor mode")
+        XCTAssertTrue(prompt.contains("### MODE DETECTION"), "Prompt should include mode detection section")
         XCTAssertTrue(prompt.contains("**Professional Layout:**"), "Prompt should include profile formatting rules")
         XCTAssertTrue(prompt.contains("**Mode-Specific Rules:**"), "Prompt should include custom mode rules section")
         XCTAssertTrue(prompt.contains("Use bullet points for action items."), "Prompt should include custom mode rules")
+    }
+
+    func testSystemPromptWithOperatorDisabled() {
+        let prompt = AppConfig.systemPrompt(
+            profileName: "Standard",
+            contextJSON: "{}",
+            operatorEnabled: false
+        )
+
+        XCTAssertFalse(prompt.contains("### MODE DETECTION"), "Prompt should not include MODE DETECTION when operator is disabled")
+        XCTAssertFalse(prompt.contains("### MODE 1: SCRIBE"), "Prompt should not use numbered mode heading when operator is disabled")
+        XCTAssertFalse(prompt.contains("### MODE 2: EDITOR"), "Prompt should not include EDITOR mode when operator is disabled")
+        XCTAssertFalse(prompt.contains("EDITOR"), "Prompt should not mention EDITOR when operator is disabled")
+        XCTAssertTrue(prompt.contains("### SCRIBE"), "Prompt should include plain SCRIBE heading when operator is disabled")
+        XCTAssertTrue(prompt.contains("### CANONICAL TOKENS"), "Prompt should still include CANONICAL TOKENS section")
+        XCTAssertTrue(prompt.contains("### FINAL OUTPUT INSTRUCTION"), "Prompt should still include FINAL OUTPUT INSTRUCTION")
     }
 
     func testSystemPromptWithDifferentProfiles() {

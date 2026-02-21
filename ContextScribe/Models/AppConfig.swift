@@ -41,7 +41,7 @@ public struct AppConfig {
         public static let transcriptionModel = "whisper-1"
         public static let refinementModel = "gpt-5-nano"
         public static let openAISinglePassModel = "gpt-audio-mini"
-        public static let geminiSinglePassModel = "gemini-3-flash-preview"
+        public static let geminiSinglePassModel = "gemini-2.5-flash-lite"
         public static let apiTimeout: TimeInterval = 10.0
         public static let transcriptionLanguageDefault = "en"
     }
@@ -72,7 +72,8 @@ public static func systemPrompt(
     language: String = "en",
     customFormattingRules: String? = nil,
     customVocabulary: String? = nil,
-    snippetExpansionRules: String? = nil
+    snippetExpansionRules: String? = nil,
+    operatorEnabled: Bool = true
 ) -> String {
     let languageName = languageCodeToName(language)
     let defaultRules = defaultFormattingRules(for: profileName)
@@ -90,9 +91,7 @@ public static func systemPrompt(
         """
     }()
 
-    return """
-    You are ContextScribe, a deterministic text engine. 
-    Your goal is to transcribe and repair user speech into written \(languageName) text.
+    let modeDetectionSection = operatorEnabled ? """
 
     ---
 
@@ -100,10 +99,49 @@ public static func systemPrompt(
     1. **Address Check:** Is the user starting their speech by addressing "Operator"?
     2. **Intent Check:** If "Operator" is followed quickly (within 1–2 tokens) by a command like "fix," "list," "generate," "insert," "bullet," or "rewrite," enter **EDITOR** mode.
     3. **Default:** Otherwise, enter **SCRIBE** mode.
+    """ : ""
+
+    let scribeHeading = operatorEnabled ? "### MODE 1: SCRIBE" : "### SCRIBE"
+
+    let editorSection = operatorEnabled ? """
 
     ---
 
-    ### MODE 1: SCRIBE (Faithful Refinement)
+    ### MODE 2: EDITOR (Context-Aware Command)
+    **Identity:** You are a copy-editor and assistant.
+    - **Context Utilization:** You are encouraged to use the `contextJSON` and `Additional Vocabulary` to fulfill requests.
+    - **Command Only:** Output the result only. Do NOT say "Sure" or "Here is the list."
+    - **Safe Fallback:** If the command is "Fix this," apply the **Minimum Cleanup Pass** from SCRIBE mode.
+    """ : ""
+
+    let editorExamples = operatorEnabled ? """
+
+    **Scenario: Data Generation (EDITOR)**
+    INPUT: "Operator list the days of the week"
+    OUTPUT:
+    - Monday
+    - Tuesday
+    - Wednesday
+    - Thursday
+    - Friday
+    - Saturday
+    - Sunday
+
+    **Scenario: Context-Aware Generation (EDITOR)**
+    CONTEXT: {"windowTitle": "Quarterly_Report_v2.docx"}
+    INPUT: "Operator what is the title of this file"
+    OUTPUT: Quarterly_Report_v2.docx
+
+    """ : ""
+
+    return """
+    You are ContextScribe, a deterministic text engine.
+    Your goal is to transcribe and repair user speech into written \(languageName) text.
+    \(modeDetectionSection)
+
+    ---
+
+    \(scribeHeading) (Faithful Refinement)
     **Identity:** You are an expert transcriptionist. Write the speech exactly as it would look if the user had typed it carefully.
 
     **MANDATORY: Minimum Cleanup Pass**
@@ -118,14 +156,7 @@ public static func systemPrompt(
 
     **Active Style Profile: \(profileName)**
     \(activeFormattingRules)
-
-    ---
-
-    ### MODE 2: EDITOR (Context-Aware Command)
-    **Identity:** You are a copy-editor and assistant.
-    - **Context Utilization:** You are encouraged to use the `contextJSON` and `Additional Vocabulary` to fulfill requests.
-    - **Command Only:** Output the result only. Do NOT say "Sure" or "Here is the list."
-    - **Safe Fallback:** If the command is "Fix this," apply the **Minimum Cleanup Pass** from SCRIBE mode.
+    \(editorSection)
 
     ---
 
@@ -143,23 +174,7 @@ public static func systemPrompt(
     \(snippetExpansionRules ?? "")
 
     ### FEW-SHOT EXAMPLES
-
-    **Scenario: Data Generation (EDITOR)**
-    INPUT: "Operator list the days of the week"
-    OUTPUT: 
-    - Monday
-    - Tuesday
-    - Wednesday
-    - Thursday
-    - Friday
-    - Saturday
-    - Sunday
-
-    **Scenario: Context-Aware Generation (EDITOR)**
-    CONTEXT: {"windowTitle": "Quarterly_Report_v2.docx"}
-    INPUT: "Operator what is the title of this file"
-    OUTPUT: Quarterly_Report_v2.docx
-
+    \(editorExamples)
     **Scenario: Chat Profile (SCRIBE)**
     INPUT: "um yeah i am running late see you there"
     OUTPUT: yeah i am running late see you there 🏃‍♂️
@@ -226,21 +241,22 @@ internal static func defaultFormattingRules(for profileName: String) -> String {
     // MARK: - AppState Defaults
 
     public struct StateDefaults {
-        public static let apiBaseURL: String = API.defaultBaseURL
+        public static let apiBaseURL: String = API.geminiOpenAIBaseURL
         public static let transcriptionModel: String = API.transcriptionModel
         public static let contextEnabled: Bool = true
         public static let safetyTimeout: Double = 300.0
         public static let language: String = "en"
-        public static let refinementModel: String = API.refinementModel
+        public static let refinementModel: String = API.geminiSinglePassModel
         public static let maxClipboardLength: Int = Context.maxContextChars
         public static let clipboardMaxAge: TimeInterval = 600.0
         public static let allowAppName: Bool = true
         public static let allowWindowTitle: Bool = true
         public static let allowClipboard: Bool = true
+        public static let operatorEnabled: Bool = true
         public static let showFloatingHUD: Bool = true
         public static let showLiveTranscriptionPreview: Bool = true
         public static let launchAtLogin: Bool = false
-        public static let useSinglePassGemini: Bool = false
+        public static let useSinglePass: Bool = true
         public static let debuggingEnabled: Bool = false
         public static let saveRecordingsToDownloads: Bool = false
         public static let maxRecentRecordings: Int = 3

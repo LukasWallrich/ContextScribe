@@ -228,22 +228,48 @@ struct AccountSettingsView: View {
     @State private var geminiAPIKeyInput = ""
     @State private var showingAlert = false
     @State private var alertMessage = ""
+    @State private var advancedExpanded = false
+    @State private var showingURLResetAlert = false
+    @State private var pendingURLModel = ""
 
     private let keychainService = KeychainService()
+
+    private var onePassModels: [(label: String, tag: String)] {
+        [
+            ("gemini-2.5-flash-lite (Recommended)", "gemini-2.5-flash-lite"),
+            ("gemini-3-flash-preview", "gemini-3-flash-preview"),
+            ("gpt-audio-mini (OpenAI)", "gpt-audio-mini"),
+        ]
+    }
+
+    private var twoStepModels: [(label: String, tag: String)] {
+        [
+            ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite"),
+            ("gemini-3-flash-preview", "gemini-3-flash-preview"),
+            ("gpt-5-nano", "gpt-5-nano"),
+            ("gpt-5-mini", "gpt-5-mini"),
+            ("gpt-4o-mini", "gpt-4o-mini"),
+            ("gpt-4o", "gpt-4o"),
+        ]
+    }
+
+    private var currentModelList: [(label: String, tag: String)] {
+        appState.useSinglePass ? onePassModels : twoStepModels
+    }
+
+    private var isCustomURL: Bool {
+        let url = appState.apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        return url != AppConfig.API.defaultBaseURL && url != AppConfig.API.geminiOpenAIBaseURL
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
             // API Key Section
             VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("API Keys")
-                            .font(.headline)
-                        Text("Store separate OpenAI and Gemini keys so switching providers does not overwrite either one.")
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
+                Text("API Keys")
+                    .font(.headline)
 
+                VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("OpenAI API Key")
                             .font(.caption)
@@ -300,125 +326,138 @@ struct AccountSettingsView: View {
                 .cornerRadius(8)
             }
 
-            // Refinement Model
+            // Processing Mode
             SettingRow(
-                title: "Refinement Model",
-                subtitle: "The brain that fixes your context"
+                title: "Processing Mode",
+                subtitle: appState.useSinglePass
+                    ? "Transcribe and refine in a single call"
+                    : "Separate transcription then refinement"
             ) {
-                Picker("", selection: $appState.refinementModel) {
-                    Text("gemini-2.5-flash-lite (Recommended)").tag("gemini-2.5-flash-lite")
-                    Text("gemini-3-flash-preview").tag("gemini-3-flash-preview")
-                    Text("gpt-audio-mini (OpenAI one-pass)").tag("gpt-audio-mini")
-                    Text("gpt-5-nano").tag("gpt-5-nano")
-                    Text("gpt-5-mini").tag("gpt-5-mini")
-                    Text("gpt-4o-mini").tag("gpt-4o-mini")
-                    Text("gpt-4o").tag("gpt-4o")
+                Picker("", selection: $appState.useSinglePass) {
+                    Text("One-Pass").tag(true)
+                    Text("Two-Step").tag(false)
                 }
-                .frame(width: 250)
-                .onChange(of: appState.refinementModel) { _ in
+                .pickerStyle(.segmented)
+                .frame(width: 200)
+                .onChange(of: appState.useSinglePass) { _ in
+                    ensureModelCompatibility()
                     appState.saveSettings()
                 }
             }
 
+            // Refinement Model
             SettingRow(
-                title: "Single-Pass Audio + Refinement",
-                subtitle: "Use one multimodal call with audio input (OpenAI or Gemini) instead of separate transcription and refinement calls."
+                title: "Refinement Model",
+                subtitle: "Model used to clean up and format transcriptions"
             ) {
-                Toggle("", isOn: $appState.useSinglePassGemini)
-                    .labelsHidden()
-                    .onChange(of: appState.useSinglePassGemini) { _ in
-                        appState.saveSettings()
+                Picker("", selection: $appState.refinementModel) {
+                    ForEach(currentModelList, id: \.tag) { model in
+                        Text(model.label).tag(model.tag)
                     }
+                }
+                .frame(width: 300)
+                .onChange(of: appState.refinementModel) { newModel in
+                    autoSetBaseURL(for: newModel)
+                    appState.saveSettings()
+                }
             }
 
-            Divider()
+            // Advanced Settings
+            DisclosureGroup(isExpanded: $advancedExpanded) {
+                VStack(alignment: .leading, spacing: 16) {
+                    SettingRow(
+                        title: "API Base URL",
+                        subtitle: "Change this to use Groq or other OpenAI-compatible APIs"
+                    ) {
+                        TextField("https://api.openai.com/v1", text: $appState.apiBaseURL)
+                            .textFieldStyle(.roundedBorder)
+                            .frame(maxWidth: .infinity)
+                            .onChange(of: appState.apiBaseURL) { _ in
+                                appState.saveSettings()
+                            }
+                    }
 
-            // Advanced API Settings
-            VStack(alignment: .leading, spacing: 16) {
+                    if !appState.useSinglePass {
+                        SettingRow(
+                            title: "Transcription Model",
+                            subtitle: "Model used for speech-to-text (e.g., whisper-1)"
+                        ) {
+                            TextField("whisper-1", text: $appState.transcriptionModel)
+                                .textFieldStyle(.roundedBorder)
+                                .frame(width: 300)
+                                .onChange(of: appState.transcriptionModel) { _ in
+                                    appState.saveSettings()
+                                }
+                        }
+                    }
+
+                    if appState.apiBaseURL.contains("groq.com") {
+                        Text("Tip: For Groq, use model 'whisper-large-v3-turbo' for maximum speed.")
+                            .font(.caption)
+                            .foregroundColor(.blue)
+                    }
+
+                    Button("Reset to Defaults") {
+                        resetAdvancedToDefaults()
+                    }
+                    .buttonStyle(.bordered)
+                }
+                .padding(.top, 8)
+            } label: {
                 Text("Advanced API Settings")
                     .font(.headline)
-
-                SettingRow(
-                    title: "API Base URL",
-                    subtitle: "Change this to use Gemini, Groq, or other OpenAI-compatible APIs"
-                ) {
-                    TextField("https://api.openai.com/v1", text: $appState.apiBaseURL)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 250)
-                        .onChange(of: appState.apiBaseURL) { _ in
-                            appState.saveSettings()
-                        }
-                }
-
-                HStack(spacing: 8) {
-                    Button("Use OpenAI One-Pass Defaults") {
-                        applyOpenAISinglePassDefaults()
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button("Use Gemini Single-Pass Defaults") {
-                        applyGeminiSinglePassDefaults()
-                    }
-                    .buttonStyle(.bordered)
-
-                    Text("Sets base URL, model, and enables one-pass mode.")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                }
-
-                SettingRow(
-                    title: "Transcription Model",
-                    subtitle: appState.useSinglePassGemini
-                        ? "Not used in single-pass mode"
-                        : "Model used for speech-to-text in two-step mode (e.g., whisper-1)"
-                ) {
-                    TextField("whisper-1", text: $appState.transcriptionModel)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(width: 250)
-                        .disabled(appState.useSinglePassGemini)
-                        .opacity(appState.useSinglePassGemini ? 0.5 : 1.0)
-                        .onChange(of: appState.transcriptionModel) { _ in
-                            appState.saveSettings()
-                        }
-                }
-                
-                if appState.apiBaseURL.contains("groq.com") {
-                    Text("Tip: For Groq, use model 'whisper-large-v3-turbo' for maximum speed.")
-                        .font(.caption)
-                        .foregroundColor(.blue)
-                }
             }
 
-            Divider()
-
-            // Usage Stats
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Usage this session")
-                    .font(.headline)
-
-                HStack(spacing: 16) {
-                    UsageCard(
-                        title: "AUDIO PROCESSED",
-                        value: formatSeconds(appState.audioProcessedSeconds),
-                        color: .blue
-                    )
-
-                    UsageCard(
-                        title: "REQUESTS",
-                        value: "\(appState.requestCount)",
-                        color: .purple
-                    )
-                }
-            }
         }
         .alert("API Key", isPresented: $showingAlert) {
             Button("OK") { }
         } message: {
             Text(alertMessage)
         }
+        .alert("Custom API URL", isPresented: $showingURLResetAlert) {
+            Button("Reset URL") {
+                applyURLForModel(pendingURLModel)
+            }
+            Button("Keep Custom URL", role: .cancel) { }
+        } message: {
+            Text("You have a custom API Base URL set. Would you like to reset it to match the selected model's provider?")
+        }
         .onAppear {
             loadAPIKeys()
         }
+    }
+
+    private func ensureModelCompatibility() {
+        let validTags = currentModelList.map { $0.tag }
+        if !validTags.contains(appState.refinementModel) {
+            let newDefault = appState.useSinglePass ? "gemini-2.5-flash-lite" : "gemini-2.5-flash-lite"
+            appState.refinementModel = newDefault
+            autoSetBaseURL(for: newDefault)
+        }
+    }
+
+    private func autoSetBaseURL(for model: String) {
+        if isCustomURL {
+            pendingURLModel = model
+            showingURLResetAlert = true
+        } else {
+            applyURLForModel(model)
+        }
+    }
+
+    private func applyURLForModel(_ model: String) {
+        if model.contains("gemini") {
+            appState.apiBaseURL = AppConfig.API.geminiOpenAIBaseURL
+        } else if model.hasPrefix("gpt") {
+            appState.apiBaseURL = AppConfig.API.defaultBaseURL
+        }
+        appState.saveSettings()
+    }
+
+    private func resetAdvancedToDefaults() {
+        applyURLForModel(appState.refinementModel)
+        appState.transcriptionModel = AppConfig.StateDefaults.transcriptionModel
+        appState.saveSettings()
     }
 
     private func loadAPIKeys() {
@@ -474,26 +513,6 @@ struct AccountSettingsView: View {
     private func maskedKey(_ key: String) -> String {
         String(repeating: "•", count: min(key.count, 30))
     }
-
-    private func applyGeminiSinglePassDefaults() {
-        appState.apiBaseURL = AppConfig.API.geminiOpenAIBaseURL
-        appState.refinementModel = AppConfig.API.geminiSinglePassModel
-        appState.useSinglePassGemini = true
-        appState.saveSettings()
-    }
-
-    private func applyOpenAISinglePassDefaults() {
-        appState.apiBaseURL = AppConfig.API.defaultBaseURL
-        appState.refinementModel = AppConfig.API.openAISinglePassModel
-        appState.useSinglePassGemini = true
-        appState.saveSettings()
-    }
-
-    private func formatSeconds(_ seconds: Int) -> String {
-        let minutes = seconds / 60
-        let secs = seconds % 60
-        return String(format: "%dm %ds", minutes, secs)
-    }
 }
 
 // MARK: - Context Settings
@@ -527,6 +546,28 @@ struct ContextSettingsView: View {
                 .padding(20)
                 .background(Color.purple.opacity(0.08))
                 .cornerRadius(8)
+            }
+
+            // Operator Commands
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Enable Operator Commands")
+                            .font(.headline)
+
+                        Text("Say \"Operator\" followed by a command to use AI as an editor instead of a transcriptionist.")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+
+                    Spacer()
+
+                    Toggle("", isOn: $appState.operatorEnabled)
+                        .labelsHidden()
+                        .onChange(of: appState.operatorEnabled) { _ in
+                            appState.saveSettings()
+                        }
+                }
             }
 
             // Safety Timeout
@@ -835,6 +876,11 @@ struct GeneralSettingsView: View {
 
             Divider()
 
+            // Usage Stats
+            UsageStatsTable(appState: appState)
+
+            Divider()
+
             // Reset Button
             Button(action: {
                 showingResetAlert = true
@@ -864,6 +910,7 @@ struct GeneralSettingsView: View {
             launchAtLoginMessage = error.localizedDescription
         }
         appState.contextEnabled = AppConfig.StateDefaults.contextEnabled
+        appState.operatorEnabled = AppConfig.StateDefaults.operatorEnabled
         appState.safetyTimeout = AppConfig.StateDefaults.safetyTimeout
         appState.language = AppConfig.StateDefaults.language
         appState.refinementModel = AppConfig.StateDefaults.refinementModel
@@ -1235,26 +1282,99 @@ struct SettingRow<Content: View>: View {
     }
 }
 
-struct UsageCard: View {
-    let title: String
-    let value: String
-    let color: Color
+struct UsageStatsTable: View {
+    @ObservedObject var appState: AppState
+
+    private struct Column {
+        let title: String
+        let record: DailyUsageRecord
+        let color: Color
+    }
+
+    private var columns: [Column] {
+        [
+            Column(title: "Today", record: appState.usageToday, color: .blue),
+            Column(title: "Last 30 Days", record: appState.usageLast30Days, color: .purple),
+            Column(title: "Lifetime", record: appState.usageLifetime, color: .orange),
+        ]
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title)
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Usage")
+                .font(.headline)
+
+            HStack(spacing: 12) {
+                ForEach(columns, id: \.title) { col in
+                    usageColumn(col)
+                }
+            }
+        }
+    }
+
+    private func usageColumn(_ col: Column) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(col.title.uppercased())
                 .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundColor(color)
+                .fontWeight(.bold)
+                .foregroundColor(col.color)
+
+            statRow(icon: "clock", label: "Time", value: formatTime(col.record.audioSeconds))
+            statRow(icon: "arrow.up.arrow.down", label: "Requests", value: formatNumber(col.record.requests))
+            statRow(icon: "text.word.spacing", label: "Words", value: formatNumber(col.record.words))
+            statRow(icon: "speedometer", label: "WPM", value: formatWordsPerMin(words: col.record.words, seconds: col.record.audioSeconds))
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(col.color.opacity(0.06))
+        .cornerRadius(8)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .strokeBorder(col.color.opacity(0.15), lineWidth: 1)
+        )
+    }
+
+    private func statRow(icon: String, label: String, value: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: icon)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .frame(width: 14)
+
+            Text(label)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+
+            Spacer()
 
             Text(value)
-                .font(.system(size: 32, weight: .bold))
-                .foregroundColor(color)
+                .font(.system(.subheadline, design: .rounded))
+                .fontWeight(.semibold)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(20)
-        .background(color.opacity(0.1))
-        .cornerRadius(8)
+    }
+
+    private func formatTime(_ seconds: Int) -> String {
+        if seconds < 60 {
+            return "\(seconds)s"
+        } else if seconds < 3600 {
+            let m = seconds / 60
+            let s = seconds % 60
+            return "\(m)m \(s)s"
+        } else {
+            let h = seconds / 3600
+            let m = (seconds % 3600) / 60
+            return "\(h)h \(m)m"
+        }
+    }
+
+    private func formatNumber(_ value: Int) -> String {
+        value.formatted()
+    }
+
+    private func formatWordsPerMin(words: Int, seconds: Int) -> String {
+        guard seconds > 0 else { return "\u{2014}" }
+        let wpm = Double(words) / (Double(seconds) / 60.0)
+        return "\(Int(wpm.rounded()))"
     }
 }
 
