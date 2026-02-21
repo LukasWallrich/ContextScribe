@@ -175,13 +175,20 @@ struct DictationSettingsView: View {
             // Live transcription preview toggle
             SettingRow(
                 title: "Show live transcription preview while recording",
-                subtitle: "When enabled, shows interim transcription text in the floating HUD during recording."
+                subtitle: "Shows interim text during two-step transcription. Not available in single-pass mode."
             ) {
                 Toggle("", isOn: $appState.showLiveTranscriptionPreview)
                     .labelsHidden()
+                    .disabled(!appState.isLiveTranscriptionPreviewAvailable)
                     .onChange(of: appState.showLiveTranscriptionPreview) { _ in
                         appState.saveSettings()
                     }
+            }
+
+            if !appState.isLiveTranscriptionPreviewAvailable {
+                Text("Live preview is disabled because single-pass processing is active for the current provider/model.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
             }
 
         }
@@ -217,7 +224,8 @@ struct DictationSettingsView: View {
 
 struct AccountSettingsView: View {
     @EnvironmentObject var appState: AppState
-    @State private var apiKeyInput = ""
+    @State private var openAIAPIKeyInput = ""
+    @State private var geminiAPIKeyInput = ""
     @State private var showingAlert = false
     @State private var alertMessage = ""
 
@@ -229,21 +237,21 @@ struct AccountSettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("OpenAI API Key")
+                        Text("API Keys")
                             .font(.headline)
-                        Text("Get your API key from https://platform.openai.com/api-keys")
+                        Text("Store separate OpenAI and Gemini keys so switching providers does not overwrite either one.")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Paste your API key below:")
+                        Text("OpenAI API Key")
                             .font(.caption)
                             .fontWeight(.semibold)
                             .foregroundColor(.secondary)
 
                         HStack {
-                            SecureField("Paste your API key here", text: $apiKeyInput)
+                            SecureField("Paste your OpenAI key", text: $openAIAPIKeyInput)
                                 .textFieldStyle(.plain)
                                 .padding(12)
                                 .background(Color(NSColor.textBackgroundColor))
@@ -251,7 +259,28 @@ struct AccountSettingsView: View {
                                 .font(.system(.body, design: .monospaced))
 
                             Button("Save") {
-                                updateAPIKey()
+                                updateOpenAIAPIKey()
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Gemini API Key")
+                            .font(.caption)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.secondary)
+
+                        HStack {
+                            SecureField("Paste your Gemini key", text: $geminiAPIKeyInput)
+                                .textFieldStyle(.plain)
+                                .padding(12)
+                                .background(Color(NSColor.textBackgroundColor))
+                                .cornerRadius(6)
+                                .font(.system(.body, design: .monospaced))
+
+                            Button("Save") {
+                                updateGeminiAPIKey()
                             }
                             .buttonStyle(.borderedProminent)
                         }
@@ -260,7 +289,7 @@ struct AccountSettingsView: View {
                             Image(systemName: "lock.fill")
                                 .foregroundColor(.green)
                                 .font(.caption)
-                            Text("Stored securely in macOS Keychain. Never shared.")
+                            Text("Stored securely in macOS Keychain. You can keep both keys at the same time.")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -277,7 +306,10 @@ struct AccountSettingsView: View {
                 subtitle: "The brain that fixes your context"
             ) {
                 Picker("", selection: $appState.refinementModel) {
-                    Text("gpt-5-nano (Recommended)").tag("gpt-5-nano")
+                    Text("gemini-2.5-flash-lite (Recommended)").tag("gemini-2.5-flash-lite")
+                    Text("gemini-3-flash-preview").tag("gemini-3-flash-preview")
+                    Text("gpt-audio-mini (OpenAI one-pass)").tag("gpt-audio-mini")
+                    Text("gpt-5-nano").tag("gpt-5-nano")
                     Text("gpt-5-mini").tag("gpt-5-mini")
                     Text("gpt-4o-mini").tag("gpt-4o-mini")
                     Text("gpt-4o").tag("gpt-4o")
@@ -286,6 +318,17 @@ struct AccountSettingsView: View {
                 .onChange(of: appState.refinementModel) { _ in
                     appState.saveSettings()
                 }
+            }
+
+            SettingRow(
+                title: "Single-Pass Audio + Refinement",
+                subtitle: "Use one multimodal call with audio input (OpenAI or Gemini) instead of separate transcription and refinement calls."
+            ) {
+                Toggle("", isOn: $appState.useSinglePassGemini)
+                    .labelsHidden()
+                    .onChange(of: appState.useSinglePassGemini) { _ in
+                        appState.saveSettings()
+                    }
             }
 
             Divider()
@@ -297,7 +340,7 @@ struct AccountSettingsView: View {
 
                 SettingRow(
                     title: "API Base URL",
-                    subtitle: "Change this to use Groq or other OpenAI-compatible APIs"
+                    subtitle: "Change this to use Gemini, Groq, or other OpenAI-compatible APIs"
                 ) {
                     TextField("https://api.openai.com/v1", text: $appState.apiBaseURL)
                         .textFieldStyle(.roundedBorder)
@@ -307,13 +350,33 @@ struct AccountSettingsView: View {
                         }
                 }
 
+                HStack(spacing: 8) {
+                    Button("Use OpenAI One-Pass Defaults") {
+                        applyOpenAISinglePassDefaults()
+                    }
+                    .buttonStyle(.bordered)
+
+                    Button("Use Gemini Single-Pass Defaults") {
+                        applyGeminiSinglePassDefaults()
+                    }
+                    .buttonStyle(.bordered)
+
+                    Text("Sets base URL, model, and enables one-pass mode.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+
                 SettingRow(
                     title: "Transcription Model",
-                    subtitle: "Model used for speech-to-text (e.g., whisper-1)"
+                    subtitle: appState.useSinglePassGemini
+                        ? "Not used in single-pass mode"
+                        : "Model used for speech-to-text in two-step mode (e.g., whisper-1)"
                 ) {
                     TextField("whisper-1", text: $appState.transcriptionModel)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 250)
+                        .disabled(appState.useSinglePassGemini)
+                        .opacity(appState.useSinglePassGemini ? 0.5 : 1.0)
                         .onChange(of: appState.transcriptionModel) { _ in
                             appState.saveSettings()
                         }
@@ -354,34 +417,76 @@ struct AccountSettingsView: View {
             Text(alertMessage)
         }
         .onAppear {
-            loadAPIKey()
+            loadAPIKeys()
         }
     }
 
-    private func loadAPIKey() {
-        if let key = try? keychainService.loadAPIKey() {
-            // Show masked version
-            apiKeyInput = String(repeating: "•", count: min(key.count, 30))
+    private func loadAPIKeys() {
+        if let openAIKey = try? keychainService.loadAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName) {
+            openAIAPIKeyInput = maskedKey(openAIKey)
+        }
+        if let geminiKey = try? keychainService.loadAPIKey(forAccount: AppConfig.Security.geminiKeychainAccountName) {
+            geminiAPIKeyInput = maskedKey(geminiKey)
         }
     }
 
-    private func updateAPIKey() {
-        guard !apiKeyInput.isEmpty && !apiKeyInput.contains("•") else {
+    private func updateOpenAIAPIKey() {
+        guard let masked = updateAPIKey(
+            rawKey: openAIAPIKeyInput,
+            accountName: AppConfig.Security.openAIKeychainAccountName,
+            providerDisplayName: "OpenAI-compatible"
+        ) else {
+            return
+        }
+        openAIAPIKeyInput = masked
+    }
+
+    private func updateGeminiAPIKey() {
+        guard let masked = updateAPIKey(
+            rawKey: geminiAPIKeyInput,
+            accountName: AppConfig.Security.geminiKeychainAccountName,
+            providerDisplayName: "Gemini"
+        ) else {
+            return
+        }
+        geminiAPIKeyInput = masked
+    }
+
+    private func updateAPIKey(rawKey: String, accountName: String, providerDisplayName: String) -> String? {
+        guard !rawKey.isEmpty && !rawKey.contains("•") else {
             alertMessage = "Please enter a valid API key"
             showingAlert = true
-            return
+            return nil
         }
 
         do {
-            try keychainService.updateAPIKey(apiKeyInput)
-            alertMessage = "API key updated successfully"
+            try keychainService.updateAPIKey(rawKey, forAccount: accountName)
+            alertMessage = "\(providerDisplayName) API key updated successfully"
             showingAlert = true
-            // Mask the input after saving
-            apiKeyInput = String(repeating: "•", count: min(apiKeyInput.count, 30))
+            return maskedKey(rawKey)
         } catch {
             alertMessage = "Failed to save API key: \(error.localizedDescription)"
             showingAlert = true
+            return nil
         }
+    }
+
+    private func maskedKey(_ key: String) -> String {
+        String(repeating: "•", count: min(key.count, 30))
+    }
+
+    private func applyGeminiSinglePassDefaults() {
+        appState.apiBaseURL = AppConfig.API.geminiOpenAIBaseURL
+        appState.refinementModel = AppConfig.API.geminiSinglePassModel
+        appState.useSinglePassGemini = true
+        appState.saveSettings()
+    }
+
+    private func applyOpenAISinglePassDefaults() {
+        appState.apiBaseURL = AppConfig.API.defaultBaseURL
+        appState.refinementModel = AppConfig.API.openAISinglePassModel
+        appState.useSinglePassGemini = true
+        appState.saveSettings()
     }
 
     private func formatSeconds(_ seconds: Int) -> String {
@@ -475,7 +580,11 @@ struct ContextSettingsView: View {
                     }
 
                     Toggle(isOn: allowClipboardBinding) {
-                        Text("Clipboard Content (Last \(appState.maxClipboardLength.formatted()) chars)")
+                        Text(
+                            appState.maxClipboardLength == 0
+                            ? "Clipboard Content (No Limit)"
+                            : "Clipboard Content (Last \(appState.maxClipboardLength.formatted()) chars)"
+                        )
                     }
                 }
             }
@@ -675,6 +784,7 @@ struct GeneralSettingsView: View {
                                     try service.disable()
                                     appState.launchAtLogin = false
                                 }
+                                appState.saveSettings()
                                 refreshLaunchAtLoginMessage()
                             } catch {
                                 // Show error to user
@@ -748,6 +858,11 @@ struct GeneralSettingsView: View {
     }
 
     private func resetSettings() {
+        do {
+            try LaunchAtLoginService.shared.disable()
+        } catch {
+            launchAtLoginMessage = error.localizedDescription
+        }
         appState.contextEnabled = AppConfig.StateDefaults.contextEnabled
         appState.safetyTimeout = AppConfig.StateDefaults.safetyTimeout
         appState.language = AppConfig.StateDefaults.language

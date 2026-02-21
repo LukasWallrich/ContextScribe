@@ -118,19 +118,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Setup global hotkey (Fn key)
         setupGlobalHotkey()
 
-        // Trigger an early keychain access on a background thread so the system
-        // may prompt for keychain permissions at startup rather than later.
-        // Use `loadAPIKey()` (requests the data) rather than `hasAPIKey()`
-        // to ensure the system prompt is shown if the key requires user
-        // authorization; swallow result/errors and never log the key.
-        DispatchQueue.global(qos: .background).async {
-            do {
-                _ = try KeychainService().loadAPIKey()
-            } catch {
-                // Ignore errors here; we'll handle missing/invalid keys at recording start
-            }
-        }
-
         Task { @MainActor in
             self.configureAppStateBindingsIfReady()
         }
@@ -416,6 +403,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.language = state.language
         coordinator.safetyTimeout = state.safetyTimeout
         coordinator.refinementModel = state.refinementModel
+        coordinator.useSinglePassGemini = state.useSinglePassGemini
+        coordinator.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
         coordinator.maxClipboardLength = state.maxClipboardLength
         coordinator.clipboardMaxAge = state.clipboardMaxAge
         coordinator.clipboardMonitor = state.clipboardMonitor
@@ -461,6 +450,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 self.coordinator?.language = state.language
                 self.coordinator?.safetyTimeout = state.safetyTimeout
                 self.coordinator?.refinementModel = state.refinementModel
+                self.coordinator?.useSinglePassGemini = state.useSinglePassGemini
+                self.coordinator?.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
                 self.coordinator?.maxClipboardLength = state.maxClipboardLength
                 self.coordinator?.clipboardMaxAge = state.clipboardMaxAge
                 self.coordinator?.allowedContextSources = state.allowedContextSources
@@ -506,7 +497,8 @@ class AppState: ObservableObject {
     @Published var contextEnabled = true
     @Published var safetyTimeout: Double = 300.0
     @Published var language = "en"
-    @Published var refinementModel = "gpt-5-nano"
+    @Published var refinementModel = AppConfig.StateDefaults.refinementModel
+    @Published var useSinglePassGemini = AppConfig.StateDefaults.useSinglePassGemini
     @Published var maxClipboardLength = AppConfig.Context.maxContextChars
     @Published var clipboardMaxAge: TimeInterval = 600.0 // 10 minutes default
     @Published var allowAppName = true
@@ -575,6 +567,7 @@ class AppState: ObservableObject {
 
     // Clipboard monitoring
     let clipboardMonitor = ClipboardMonitorService()
+    private let routingProbe = TranscriptionService()
 
     init() {
         // Load persisted settings
@@ -591,6 +584,20 @@ class AppState: ObservableObject {
         }.store(in: &cancellables)
     }
 
+    var isSinglePassRouteActive: Bool {
+        let providerNeedsSinglePass = !routingProbe.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
+        let geminiSinglePassCapable = routingProbe.supportsGeminiSinglePass(
+            model: refinementModel,
+            baseURL: apiBaseURL
+        )
+        return geminiSinglePassCapable && (useSinglePassGemini || providerNeedsSinglePass)
+    }
+
+    var isLiveTranscriptionPreviewAvailable: Bool {
+        let supportsTwoStep = routingProbe.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
+        return supportsTwoStep && !isSinglePassRouteActive
+    }
+
     private func loadSettings() {
         let defaults = UserDefaults.standard
         apiBaseURL = defaults.string(forKey: "apiBaseURL") ?? AppConfig.StateDefaults.apiBaseURL
@@ -599,6 +606,7 @@ class AppState: ObservableObject {
         safetyTimeout = defaults.double(forKey: "safetyTimeout", default: AppConfig.StateDefaults.safetyTimeout)
         language = defaults.string(forKey: "language") ?? AppConfig.StateDefaults.language
         refinementModel = defaults.string(forKey: "refinementModel") ?? AppConfig.StateDefaults.refinementModel
+        useSinglePassGemini = defaults.bool(forKey: "useSinglePassGemini", default: AppConfig.StateDefaults.useSinglePassGemini)
         maxClipboardLength = defaults.integer(forKey: "maxClipboardLength", default: AppConfig.StateDefaults.maxClipboardLength)
         clipboardMaxAge = defaults.double(forKey: "clipboardMaxAge", default: AppConfig.StateDefaults.clipboardMaxAge)
         allowAppName = defaults.bool(forKey: "allowAppName", default: AppConfig.StateDefaults.allowAppName)
@@ -632,6 +640,7 @@ class AppState: ObservableObject {
         defaults.set(safetyTimeout, forKey: "safetyTimeout")
         defaults.set(language, forKey: "language")
         defaults.set(refinementModel, forKey: "refinementModel")
+        defaults.set(useSinglePassGemini, forKey: "useSinglePassGemini")
         defaults.set(maxClipboardLength, forKey: "maxClipboardLength")
         defaults.set(clipboardMaxAge, forKey: "clipboardMaxAge")
         defaults.set(allowAppName, forKey: "allowAppName")
@@ -641,6 +650,7 @@ class AppState: ObservableObject {
         defaults.set(showLiveTranscriptionPreview, forKey: "showLiveTranscriptionPreview")
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")
         defaults.set(saveRecordingsToDownloads, forKey: "saveRecordingsToDownloads")
+        defaults.set(launchAtLogin, forKey: "launchAtLogin")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")
         defaults.set(requestCount, forKey: "requestCount")
         defaults.set(maxRecentRecordings, forKey: "maxRecentRecordings")

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Service for transcribing audio and refining text using OpenAI APIs
+/// Service for transcribing audio and refining text using OpenAI-compatible APIs
 public final class TranscriptionService {
 
     // MARK: - Errors
@@ -15,7 +15,7 @@ public final class TranscriptionService {
         public var errorDescription: String? {
             switch self {
             case .noAPIKey:
-                return "No API key found. Please add your OpenAI API key in Settings."
+                return "No API key found. Please add your API key in Settings."
             case .invalidAudioFile:
                 return "Invalid or missing audio file"
             case .networkError(let error):
@@ -74,12 +74,6 @@ public final class TranscriptionService {
             ]
         ))
 
-        // Get API key
-        guard let apiKey = try keychainService.loadAPIKey() else {
-            logHandler?(DebugLog(event: "Transcription Failed", details: ["error": "No API key"]))
-            throw TranscriptionError.noAPIKey
-        }
-
         // Verify file exists and is non-empty
         let path = fileURL.path
         let fileExists = FileManager.default.fileExists(atPath: path)
@@ -97,6 +91,12 @@ public final class TranscriptionService {
                 ]
             ))
             throw TranscriptionError.invalidAudioFile
+        }
+
+        // Get API key
+        guard let apiKey = try loadAPIKeyForCurrentProvider() else {
+            logHandler?(DebugLog(event: "Transcription Failed", details: ["error": "No API key"]))
+            throw TranscriptionError.noAPIKey
         }
 
         // Create request
@@ -183,6 +183,205 @@ public final class TranscriptionService {
         return result.text
     }
 
+    /// Returns true if Gemini OpenAI-compatible single-pass audio processing can be used.
+    public func supportsGeminiSinglePass(model: String, baseURL: String) -> Bool {
+        let modelName = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalizedBaseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return modelName.contains("gemini") && normalizedBaseURL.contains("generativelanguage.googleapis.com")
+    }
+
+    /// Returns true if OpenAI single-pass audio processing can be used with the current model.
+    public func supportsOpenAISinglePass(model: String, baseURL: String) -> Bool {
+        let modelName = model.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let normalizedBaseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let isOpenAIEndpoint = normalizedBaseURL.contains("api.openai.com")
+        let isAudioModel = modelName.hasPrefix("gpt-audio")
+        return isOpenAIEndpoint && isAudioModel
+    }
+
+    /// Returns true if a one-pass audio+refinement request is supported for this model/baseURL pair.
+    public func supportsSinglePassAudioRefinement(model: String, baseURL: String) -> Bool {
+        supportsGeminiSinglePass(model: model, baseURL: baseURL) ||
+        supportsOpenAISinglePass(model: model, baseURL: baseURL)
+    }
+
+    /// Returns the keychain account slot expected for the current provider endpoint.
+    public func requiredKeyAccountName(baseURL: String) -> String {
+        let normalizedBaseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if normalizedBaseURL.contains("generativelanguage.googleapis.com") {
+            return AppConfig.Security.geminiKeychainAccountName
+        }
+        return AppConfig.Security.openAIKeychainAccountName
+    }
+
+    /// Returns true when `/audio/transcriptions` is expected to be available on the configured base URL.
+    public func supportsAudioTranscriptionsEndpoint(baseURL: String) -> Bool {
+        let normalizedBaseURL = baseURL.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return !normalizedBaseURL.contains("generativelanguage.googleapis.com")
+    }
+
+    /// Transcribes and refines audio in a single multimodal request.
+    public func transcribeAndRefineSinglePassAudio(
+        audioFile fileURL: URL,
+        context: ContextData,
+        model: String = AppConfig.API.geminiSinglePassModel,
+        language: String = "en",
+        customFormattingRules: String? = nil,
+        customVocabulary: String? = nil,
+        snippetExpansionRules: String? = nil
+    ) async throws -> String {
+        let startTime = Date()
+
+        logHandler?(DebugLog(
+            event: "Single-Pass Processing Started",
+            details: [
+                "model": model,
+                "language": language,
+                "file": fileURL.lastPathComponent
+            ]
+        ))
+
+        let path = fileURL.path
+        let fileExists = FileManager.default.fileExists(atPath: path)
+        let fileAttributes = try? FileManager.default.attributesOfItem(atPath: path)
+        let fileSize = (fileAttributes?[.size] as? NSNumber)?.intValue ?? 0
+
+        guard fileExists && fileSize > 0 else {
+            logHandler?(DebugLog(
+                event: "Single-Pass Processing Failed",
+                details: [
+                    "error": "Invalid audio file",
+                    "path": path,
+                    "exists": String(fileExists),
+                    "size_bytes": "\(fileSize)"
+                ]
+            ))
+            throw TranscriptionError.invalidAudioFile
+        }
+
+        let maxInlineAudioBytes = 20 * 1024 * 1024
+        guard fileSize <= maxInlineAudioBytes else {
+            logHandler?(DebugLog(
+                event: "Single-Pass Processing Failed",
+                details: [
+                    "error": "Audio file too large for inline audio",
+                    "size_bytes": "\(fileSize)",
+                    "max_bytes": "\(maxInlineAudioBytes)"
+                ]
+            ))
+            throw TranscriptionError.apiError("Audio file exceeds inline audio limit for single-pass processing.")
+        }
+
+        guard let apiKey = try loadAPIKeyForCurrentProvider() else {
+            logHandler?(DebugLog(event: "Single-Pass Processing Failed", details: ["error": "No API key"]))
+            throw TranscriptionError.noAPIKey
+        }
+
+        let contextJSON = context.toJSONString() ?? "{}"
+        let systemPrompt = AppConfig.systemPrompt(
+            profileName: context.profile.displayName,
+            contextJSON: contextJSON,
+            language: language,
+            customFormattingRules: customFormattingRules,
+            customVocabulary: customVocabulary,
+            snippetExpansionRules: snippetExpansionRules
+        )
+
+        let audioData = try Data(contentsOf: fileURL)
+        let url = URL(string: "\(baseURL)/chat/completions")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = timeout * 2
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let requestBody: [String: Any] = [
+            "model": model,
+            "messages": [
+                [
+                    "role": "system",
+                    "content": systemPrompt
+                ],
+                [
+                    "role": "user",
+                    "content": [
+                        [
+                            "type": "text",
+                            "text": "Transcribe this audio and apply the system instructions. Output only the final text."
+                        ],
+                        [
+                            "type": "input_audio",
+                            "input_audio": [
+                                "data": audioData.base64EncodedString(),
+                                "format": inputAudioFormat(for: fileURL)
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+
+        request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
+
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await URLSession.shared.data(for: request)
+        } catch {
+            logHandler?(DebugLog(
+                event: "Single-Pass Request Failed",
+                details: [
+                    "error": error.localizedDescription,
+                    "underlying_error": String(describing: error)
+                ]
+            ))
+            throw TranscriptionError.networkError(error)
+        }
+
+        guard let httpResponse = response as? HTTPURLResponse else {
+            logHandler?(DebugLog(event: "Single-Pass Processing Failed", details: ["error": "Invalid response"]))
+            throw TranscriptionError.invalidResponse
+        }
+
+        guard httpResponse.statusCode == 200 else {
+            let errorMessage = try? JSONDecoder().decode(OpenAIError.self, from: data).error.message
+            logHandler?(DebugLog(
+                event: "Single-Pass Processing Failed",
+                details: [
+                    "error": errorMessage ?? "HTTP \(httpResponse.statusCode)",
+                    "status_code": "\(httpResponse.statusCode)",
+                    "response_body": responseSnippet(from: data)
+                ]
+            ))
+            throw TranscriptionError.apiError(errorMessage ?? "HTTP \(httpResponse.statusCode)")
+        }
+
+        guard let assistantText = extractAssistantText(from: data) else {
+            logHandler?(DebugLog(
+                event: "Single-Pass Processing Failed",
+                details: [
+                    "error": "Could not extract assistant output",
+                    "response_body": responseSnippet(from: data)
+                ]
+            ))
+            throw TranscriptionError.invalidResponse
+        }
+
+        let finalText = assistantText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let duration = Date().timeIntervalSince(startTime)
+
+        logHandler?(DebugLog(
+            event: "Single-Pass Processing Completed",
+            details: [
+                "text_length": "\(finalText.count) chars",
+                "text_preview": String(finalText.prefix(120))
+            ],
+            duration: duration
+        ))
+
+        return finalText
+    }
+
     /// Refines transcribed text using context and profile
     /// - Parameters:
     ///   - rawText: Raw transcribed text
@@ -234,7 +433,7 @@ public final class TranscriptionService {
         ))
 
         // Get API key
-        guard let apiKey = try keychainService.loadAPIKey() else {
+        guard let apiKey = try loadAPIKeyForCurrentProvider() else {
             logHandler?(DebugLog(event: "Refinement Failed", details: ["error": "No API key"]))
             throw TranscriptionError.noAPIKey
         }
@@ -443,6 +642,68 @@ public final class TranscriptionService {
         default:
             return "application/octet-stream"
         }
+    }
+
+    private func inputAudioFormat(for fileURL: URL) -> String {
+        let ext = fileURL.pathExtension.lowercased()
+        switch ext {
+        case "wav", "mp3", "flac", "aiff", "aac", "ogg", "m4a":
+            return ext
+        default:
+            return "wav"
+        }
+    }
+
+    private func extractAssistantText(from data: Data) -> String? {
+        if let decoded = try? JSONDecoder().decode(ChatCompletionResponse.self, from: data),
+           let content = decoded.choices.first?.message.content {
+            return content
+        }
+
+        guard
+            let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let choices = raw["choices"] as? [[String: Any]],
+            let message = choices.first?["message"] as? [String: Any]
+        else {
+            return nil
+        }
+
+        if let content = message["content"] as? String {
+            return content
+        }
+
+        if let contentParts = message["content"] as? [[String: Any]] {
+            let text = contentParts
+                .compactMap { $0["text"] as? String }
+                .joined(separator: "\n")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return text.isEmpty ? nil : text
+        }
+
+        return nil
+    }
+
+    private func loadAPIKeyForCurrentProvider() throws -> String? {
+        let requiredAccount = requiredKeyAccountName(baseURL: baseURL)
+
+        if let key = try keychainService.loadAPIKey(forAccount: requiredAccount) {
+            return key
+        }
+
+        // Migration fallback: before provider-specific key storage, a single key was stored in
+        // the OpenAI slot. Keep compatibility for Gemini users until they explicitly save a Gemini key.
+        if requiredAccount == AppConfig.Security.geminiKeychainAccountName,
+           let legacyKey = try keychainService.loadAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName) {
+            return legacyKey
+        }
+
+        // Backward compatibility for custom keychain account configurations
+        // (e.g., injected test keychains using non-provider-specific account names).
+        if let defaultConfiguredKey = try keychainService.loadAPIKey() {
+            return defaultConfiguredKey
+        }
+
+        return nil
     }
 
     private func responseSnippet(from data: Data, limit: Int = 1000) -> String {
