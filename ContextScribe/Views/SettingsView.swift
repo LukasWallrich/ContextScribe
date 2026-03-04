@@ -191,6 +191,18 @@ struct DictationSettingsView: View {
                     .foregroundColor(.secondary)
             }
 
+            // Operator Commands
+            SettingRow(
+                title: "Enable Operator Commands",
+                subtitle: "Say \"Operator\" followed by a command to use AI as an editor instead of a transcriptionist."
+            ) {
+                Toggle("", isOn: $appState.operatorEnabled)
+                    .labelsHidden()
+                    .onChange(of: appState.operatorEnabled) { _ in
+                        appState.saveSettings()
+                    }
+            }
+
         }
     }
 
@@ -255,6 +267,21 @@ struct AccountSettingsView: View {
 
     private var currentModelList: [(label: String, tag: String)] {
         appState.useSinglePass ? onePassModels : twoStepModels
+    }
+
+    /// Fallback models: one-pass models from the *other* provider than the primary.
+    private var fallbackModelList: [(label: String, tag: String)] {
+        let primaryIsGemini = appState.refinementModel.contains("gemini")
+        if primaryIsGemini {
+            return [
+                ("gpt-audio-mini", "gpt-audio-mini"),
+            ]
+        } else {
+            return [
+                ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite"),
+                ("gemini-3-flash-preview", "gemini-3-flash-preview"),
+            ]
+        }
     }
 
     private var isCustomURL: Bool {
@@ -359,6 +386,41 @@ struct AccountSettingsView: View {
                 .onChange(of: appState.refinementModel) { newModel in
                     autoSetBaseURL(for: newModel)
                     appState.saveSettings()
+                }
+            }
+
+            // Fallback Provider
+            VStack(alignment: .leading, spacing: 8) {
+                SettingRow(
+                    title: "Fallback Provider",
+                    subtitle: appState.hasBothAPIKeys
+                        ? "If primary fails, try the other provider"
+                        : "Requires both OpenAI and Gemini API keys"
+                ) {
+                    Toggle("", isOn: $appState.useFallbackProvider)
+                        .labelsHidden()
+                        .disabled(!appState.hasBothAPIKeys)
+                        .onChange(of: appState.useFallbackProvider) { _ in
+                            appState.saveSettings()
+                        }
+                }
+
+                if appState.useFallbackProvider && appState.hasBothAPIKeys {
+                    SettingRow(
+                        title: "Fallback Model",
+                        subtitle: "Model to use when primary provider fails"
+                    ) {
+                        Picker("", selection: $appState.fallbackModel) {
+                            Text("Auto (\(appState.effectiveFallbackModel))").tag("")
+                            ForEach(fallbackModelList, id: \.tag) { model in
+                                Text(model.label).tag(model.tag)
+                            }
+                        }
+                        .frame(width: 300)
+                        .onChange(of: appState.fallbackModel) { _ in
+                            appState.saveSettings()
+                        }
+                    }
                 }
             }
 
@@ -546,28 +608,6 @@ struct ContextSettingsView: View {
                 .padding(20)
                 .background(Color.purple.opacity(0.08))
                 .cornerRadius(8)
-            }
-
-            // Operator Commands
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Enable Operator Commands")
-                            .font(.headline)
-
-                        Text("Say \"Operator\" followed by a command to use AI as an editor instead of a transcriptionist.")
-                            .font(.subheadline)
-                            .foregroundColor(.secondary)
-                    }
-
-                    Spacer()
-
-                    Toggle("", isOn: $appState.operatorEnabled)
-                        .labelsHidden()
-                        .onChange(of: appState.operatorEnabled) { _ in
-                            appState.saveSettings()
-                        }
-                }
             }
 
             // Safety Timeout

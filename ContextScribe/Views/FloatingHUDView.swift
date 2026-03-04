@@ -11,6 +11,7 @@ final class HUDViewModel: ObservableObject {
 
     var onModeSelected: ((String) -> Void)?
     var onCancelRequested: (() -> Void)?
+    var onRetryRequested: (() -> Void)?
 }
 
 /// Floating HUD window that displays recording and processing status
@@ -75,6 +76,9 @@ public class FloatingHUDWindow: NSWindow {
     public var onCancelRequested: (() -> Void)? {
         didSet { viewModel.onCancelRequested = onCancelRequested }
     }
+    public var onRetryRequested: (() -> Void)? {
+        didSet { viewModel.onRetryRequested = onRetryRequested }
+    }
 
     // Audio level tracking for waveform visualization (managed by viewModel)
     private let maxHistoryCount = 60  // Increased to fill 300px width (approx 52 bars)
@@ -121,9 +125,10 @@ public class FloatingHUDWindow: NSWindow {
     }
 
     private func updateInteractivity() {
-        // Allow mouse events during recording, transcribing, and refining (for mode selection and cancel button)
+        // Allow mouse events during recording, transcribing, refining (for mode selection and cancel button)
+        // and error state (for retry button)
         switch viewModel.state {
-        case .recording, .transcribing, .refining:
+        case .recording, .transcribing, .refining, .error:
             self.ignoresMouseEvents = false
         default:
             self.ignoresMouseEvents = true
@@ -171,7 +176,9 @@ public class FloatingHUDWindow: NSWindow {
                 self?.setState(.hidden)
             }
         } else if case .error = state {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+            // Longer timeout when retry is available to give users time to click
+            let errorTimeout: TimeInterval = (onRetryRequested != nil) ? 5.0 : 2.0
+            DispatchQueue.main.asyncAfter(deadline: .now() + errorTimeout) { [weak self] in
                 self?.setState(.hidden)
             }
         }
@@ -396,15 +403,28 @@ struct HUDContentView: View {
 
                 // Cancel button for recording and processing states
                 if shouldShowCancelButton {
-                                    Button(action: {
-                                        viewModel.onCancelRequested?()
-                                    }) {
+                    Button(action: {
+                        viewModel.onCancelRequested?()
+                    }) {
                         Image(systemName: "xmark.circle.fill")
                             .font(.title3)
                             .foregroundColor(.secondary)
                     }
                     .buttonStyle(.plain)
                     .help("Cancel")
+                }
+
+                // Retry button for error states when audio was saved
+                if shouldShowRetryButton {
+                    Button(action: {
+                        viewModel.onRetryRequested?()
+                    }) {
+                        Image(systemName: "arrow.clockwise.circle.fill")
+                            .font(.title3)
+                            .foregroundColor(.blue)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Retry")
                 }
             }
 
@@ -493,6 +513,13 @@ struct HUDContentView: View {
         default:
             return false
         }
+    }
+
+    private var shouldShowRetryButton: Bool {
+        if case .error = viewModel.state {
+            return viewModel.onRetryRequested != nil
+        }
+        return false
     }
 
     private var icon: Image {
@@ -619,8 +646,6 @@ struct WaveformView: View {
     let isProcessing: Bool
     var processingColor: Color = .blue
 
-    @State private var shimmerPhase: CGFloat = 0
-
     // Convert dB to normalized 0-1 range
     // Typical range: -60dB (silence) to 0dB (max)
     private func normalizedLevel(_ db: Float) -> CGFloat {
@@ -631,46 +656,59 @@ struct WaveformView: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            let barWidth: CGFloat = 3
-            let spacing: CGFloat = 2
-            let totalBarWidth = barWidth + spacing
-            let maxBars = Int(geometry.size.width / totalBarWidth)
+        TimelineView(.animation(minimumInterval: nil, paused: !isProcessing)) { timeline in
+            GeometryReader { geometry in
+                let barWidth: CGFloat = 3
+                let spacing: CGFloat = 2
+                let totalBarWidth = barWidth + spacing
+                let maxBars = Int(geometry.size.width / totalBarWidth)
+                let phase = isProcessing ? wavePhase(from: timeline.date) : 0
 
-            HStack(spacing: spacing) {
-                let levels = processedLevels(from: levelHistory, maxCount: maxBars)
-
-                ForEach(Array(levels.enumerated()), id: \.offset) { index, level in
-                    let normalized = normalizedLevel(level)
-                    let barHeight = max(2, geometry.size.height * normalized)
-
-                    RoundedRectangle(cornerRadius: 1)
-                        .fill(barColor(forNormalizedLevel: normalized, barIndex: index, totalBars: maxBars))
-                        .frame(width: barWidth, height: barHeight)
+                HStack(spacing: spacing) {
+                    if isProcessing {
+                        // Animated traveling wave during processing
+                        ForEach(0..<maxBars, id: \.self) { index in
+                            let waveHeight = processingBarHeight(
+                                barIndex: index, totalBars: maxBars,
+                                phase: phase, maxHeight: geometry.size.height
+                            )
+                            RoundedRectangle(cornerRadius: 1)
+                                .fill(processingColor.opacity(0.5 + 0.5 * (waveHeight / geometry.size.height)))
+                                .frame(width: barWidth, height: waveHeight)
+                        }
+                    } else {
+                        let levels = processedLevels(from: levelHistory, maxCount: maxBars)
+                        ForEach(Array(levels.enumerated()), id: \.offset) { index, level in
+                            let normalized = normalizedLevel(level)
+                            let barHeight = max(2, geometry.size.height * normalized)
+                            RoundedRectangle(cornerRadius: 1)
+                                .fill(barColor(forNormalizedLevel: normalized))
+                                .frame(width: barWidth, height: barHeight)
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .frame(height: 24)
-        .onChange(of: isProcessing) { newValue in
-            if newValue {
-                startShimmer()
-            } else {
-                shimmerPhase = 0
-            }
-        }
-        .onAppear {
-            if isProcessing {
-                startShimmer()
-            }
-        }
     }
 
-    private func startShimmer() {
-        shimmerPhase = 0
-        withAnimation(.linear(duration: 1.5).repeatForever(autoreverses: false)) {
-            shimmerPhase = 1.0
-        }
+    private func wavePhase(from date: Date) -> CGFloat {
+        let period: Double = 2.0
+        let elapsed = date.timeIntervalSinceReferenceDate
+        return CGFloat(elapsed.truncatingRemainder(dividingBy: period) / period) * 2 * .pi
+    }
+
+    /// Compute bar height for the processing wave animation.
+    /// Uses two overlapping sine waves for an organic look.
+    private func processingBarHeight(barIndex: Int, totalBars: Int, phase: CGFloat, maxHeight: CGFloat) -> CGFloat {
+        let position = CGFloat(barIndex) / CGFloat(max(1, totalBars - 1))
+        let wave1 = sin(position * 2 * .pi + phase)
+        let wave2 = sin(position * 3 * .pi + phase * 1.3) * 0.5
+        let combined = (wave1 + wave2) / 1.5 // normalize to roughly -1...1
+        let normalized = (combined + 1) / 2  // map to 0...1
+        let minHeight: CGFloat = 3
+        return minHeight + (maxHeight - minHeight) * normalized
     }
 
     private func processedLevels(from history: [Float], maxCount: Int) -> [Float] {
@@ -683,20 +721,7 @@ struct WaveformView: View {
         }
     }
 
-    private func barColor(forNormalizedLevel normalized: CGFloat, barIndex: Int = 0, totalBars: Int = 1) -> Color {
-        if isProcessing {
-            // Shimmer: a highlight band sweeps left-to-right across the bars
-            let barPosition = CGFloat(barIndex) / CGFloat(max(1, totalBars - 1))
-            let shimmerWidth: CGFloat = 0.3
-            let distance = abs(barPosition - shimmerPhase)
-            let wrappedDistance = min(distance, 1.0 - distance)
-            let shimmerIntensity = max(0, 1.0 - (wrappedDistance / shimmerWidth))
-
-            let baseOpacity = 0.25 + 0.35 * Double(normalized)
-            let highlightBoost = 0.4 * Double(shimmerIntensity)
-            return processingColor.opacity(baseOpacity + highlightBoost)
-        }
-
+    private func barColor(forNormalizedLevel normalized: CGFloat) -> Color {
         // Keep inactive states subdued
         if !isActive {
             return Color.gray.opacity(0.4 + 0.3 * Double(normalized))

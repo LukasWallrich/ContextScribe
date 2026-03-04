@@ -16,7 +16,7 @@ public struct AppConfig {
         public static let voiceDetectionDuration: TimeInterval = 0.15   // 150ms
 
         // Minimum recording duration
-        public static let minimumRecordingDuration: TimeInterval = 3.0  // 3 seconds
+        public static let minimumRecordingDuration: TimeInterval = 1.5  // 1.5 seconds
 
         // Inactivity handling
         public static let inactivityPromptDelay: TimeInterval = 30.0    // 30 seconds
@@ -196,9 +196,11 @@ public static func snippetExpansionRules(snippetList: String) -> String {
 
     RULES:
     1. **Trigger Condition:** ONLY expand a snippet if the user explicitly says "Insert [Snippet Name]" or "Paste [Snippet Name]".
+       The word "my" may optionally appear between the trigger word and the snippet name — e.g. "Insert my linkedin" and "Insert linkedin" are equivalent.
     2. **No Trigger = No Expansion:** If the trigger words "insert" or "paste" are not present, do not expand.
        - Example: "I forgot my cal link." → "I forgot my cal link." (no expansion)
-    3. **With Trigger = Expand:** Replace the snippet reference with its content inline.
+    3. **With Trigger = Expand:** Replace the snippet reference (including any "my") with its content inline.
+       - Example: "Please insert my cal link." → "Please https://cal.com/..."
        - Example: "Please insert cal link." → "Please https://cal.com/..."
     4. **Contextual Matching:** If the user says "insert calendar link" and the snippet key is "cal link",
        you MAY expand it if the connection makes sense and is obvious. This is about understanding intent,
@@ -260,6 +262,8 @@ internal static func defaultFormattingRules(for profileName: String) -> String {
         public static let debuggingEnabled: Bool = false
         public static let saveRecordingsToDownloads: Bool = false
         public static let maxRecentRecordings: Int = 3
+        public static let useFallbackProvider: Bool = false
+        public static let fallbackModel: String = ""  // empty = auto-determine from primary
     }
 
     // MARK: - Helper Methods

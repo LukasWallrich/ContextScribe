@@ -75,6 +75,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             }
         }
 
+        // Connect HUD retry button to coordinator
+        floatingHUD?.onRetryRequested = { [weak self] in
+            Task { @MainActor in
+                await self?.coordinator?.retryLastRecording()
+            }
+        }
+
         // Connect coordinator to HUD (menu bar icon remains static)
         coordinator?.onHUDStateChange = { [weak self] state in
             Task { @MainActor in
@@ -176,14 +183,25 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
             // Add each recent recording
             for recording in recentRecordings {
-                let menuItem = NSMenuItem(
-                    title: "  \(recording.preview)",
-                    action: #selector(copyRecentRecording(_:)),
-                    keyEquivalent: ""
-                )
-                menuItem.representedObject = recording.id
-                menuItem.toolTip = recording.text
-                menu.addItem(menuItem)
+                if recording.isFailed {
+                    let menuItem = NSMenuItem(
+                        title: "  \u{27F3} [Failed] \(recording.modeName)",
+                        action: #selector(retryRecentRecording(_:)),
+                        keyEquivalent: ""
+                    )
+                    menuItem.representedObject = recording.id
+                    menuItem.toolTip = "Click to retry transcription"
+                    menu.addItem(menuItem)
+                } else {
+                    let menuItem = NSMenuItem(
+                        title: "  \(recording.preview)",
+                        action: #selector(copyRecentRecording(_:)),
+                        keyEquivalent: ""
+                    )
+                    menuItem.representedObject = recording.id
+                    menuItem.toolTip = recording.text
+                    menu.addItem(menuItem)
+                }
             }
 
             menu.addItem(NSMenuItem.separator())
@@ -325,6 +343,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
     }
 
+    @objc func retryRecentRecording(_ sender: NSMenuItem) {
+        guard let recordingID = sender.representedObject as? UUID else { return }
+
+        Task { @MainActor in
+            await coordinator?.retryRecording(id: recordingID)
+        }
+    }
+
     @objc func openSettings() {
         // Show in Dock and Command-Tab while settings window is open
         NSApp.setActivationPolicy(.regular)
@@ -414,6 +440,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.vocabularyManager = state.vocabularyManager
         coordinator.snippetManager = state.snippetManager
         coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
+        coordinator.useFallbackProvider = state.useFallbackProvider
+        coordinator.fallbackModel = state.fallbackModel
         coordinator.selectedInputDeviceID = state.selectedInputDeviceID
         coordinator.logHandler = { [weak state] log in
             state?.addDebugLog(log)
@@ -481,6 +509,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 self.coordinator?.clipboardMaxAge = state.clipboardMaxAge
                 self.coordinator?.allowedContextSources = state.allowedContextSources
                 self.coordinator?.saveRecordingsToDownloads = state.saveRecordingsToDownloads
+                self.coordinator?.useFallbackProvider = state.useFallbackProvider
+                self.coordinator?.fallbackModel = state.fallbackModel
                 self.coordinator?.selectedInputDeviceID = state.selectedInputDeviceID
             }
         }.store(in: &cancellables)
@@ -542,6 +572,8 @@ class AppState: ObservableObject {
         }
     }
     @Published var saveRecordingsToDownloads = false
+    @Published var useFallbackProvider = AppConfig.StateDefaults.useFallbackProvider
+    @Published var fallbackModel = AppConfig.StateDefaults.fallbackModel
     @Published var debugLogs: [DebugLog] = []
     @Published var audioInputDevices: [AudioInputDevice] = []
     @Published var selectedInputDeviceID: String?
@@ -627,6 +659,23 @@ class AppState: ObservableObject {
         return geminiSinglePassCapable && (useSinglePass || providerNeedsSinglePass)
     }
 
+    var hasBothAPIKeys: Bool {
+        let keychain = KeychainService()
+        return keychain.hasAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName)
+            && keychain.hasAPIKey(forAccount: AppConfig.Security.geminiKeychainAccountName)
+    }
+
+    /// Returns the effective fallback model, auto-determining from primary if not explicitly set.
+    var effectiveFallbackModel: String {
+        if !fallbackModel.isEmpty { return fallbackModel }
+        // Auto-determine: if primary is Gemini, fallback to OpenAI and vice versa
+        if refinementModel.contains("gemini") {
+            return AppConfig.API.openAISinglePassModel
+        } else {
+            return AppConfig.API.geminiSinglePassModel
+        }
+    }
+
     var isLiveTranscriptionPreviewAvailable: Bool {
         let supportsTwoStep = routingProbe.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
         return supportsTwoStep && !isSinglePassRouteActive
@@ -651,6 +700,8 @@ class AppState: ObservableObject {
         showLiveTranscriptionPreview = defaults.bool(forKey: "showLiveTranscriptionPreview", default: AppConfig.StateDefaults.showLiveTranscriptionPreview)
         debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: AppConfig.StateDefaults.debuggingEnabled)
         saveRecordingsToDownloads = defaults.bool(forKey: "saveRecordingsToDownloads", default: AppConfig.StateDefaults.saveRecordingsToDownloads)
+        useFallbackProvider = defaults.bool(forKey: "useFallbackProvider", default: AppConfig.StateDefaults.useFallbackProvider)
+        fallbackModel = defaults.string(forKey: "fallbackModel") ?? AppConfig.StateDefaults.fallbackModel
         launchAtLogin = defaults.bool(forKey: "launchAtLogin", default: AppConfig.StateDefaults.launchAtLogin)
 
         // Load stats
@@ -690,6 +741,8 @@ class AppState: ObservableObject {
         defaults.set(showLiveTranscriptionPreview, forKey: "showLiveTranscriptionPreview")
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")
         defaults.set(saveRecordingsToDownloads, forKey: "saveRecordingsToDownloads")
+        defaults.set(useFallbackProvider, forKey: "useFallbackProvider")
+        defaults.set(fallbackModel, forKey: "fallbackModel")
         defaults.set(launchAtLogin, forKey: "launchAtLogin")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")
         defaults.set(requestCount, forKey: "requestCount")

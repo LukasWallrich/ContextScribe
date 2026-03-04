@@ -59,6 +59,8 @@ public final class DictationCoordinator: ObservableObject {
     private var isPartialProcessing = false
     // Tracks whether the current session was explicitly cancelled by the user
     private var wasCancelled = false
+    /// URL of the last failed recording's saved audio file, for HUD retry button
+    public private(set) var lastFailedAudioURL: URL?
 
     public var onHUDStateChange: ((FloatingHUDWindow.HUDState) -> Void)?
     public var onAudioLevelUpdate: ((Float) -> Void)?
@@ -87,6 +89,8 @@ public final class DictationCoordinator: ObservableObject {
         }
     }
     public var saveRecordingsToDownloads = false
+    public var useFallbackProvider = false
+    public var fallbackModel = ""
     public var clipboardMaxAge: TimeInterval = 600.0 {
         didSet {
             contextManager.clipboardMaxAge = clipboardMaxAge
@@ -427,6 +431,7 @@ public final class DictationCoordinator: ObservableObject {
     private func processRecording(audioURL: URL) async {
         let startTime = Date()
         isProcessing = true
+        var processingSucceeded = false
         // If user cancelled before processing started, abort now
         if wasCancelled {
             logHandler?(DebugLog(event: "Processing Aborted", details: ["reason": "wasCancelled at start"]))
@@ -442,8 +447,23 @@ public final class DictationCoordinator: ObservableObject {
 
         defer {
             isProcessing = false
-            // Clean up audio file
-            audioEngineService.deleteRecording(at: audioURL)
+            if processingSucceeded || wasCancelled {
+                // Clean up audio file on success or cancellation
+                audioEngineService.deleteRecording(at: audioURL)
+            } else {
+                // Save audio for retry on failure
+                let savedPath = saveAudioForRetry(from: audioURL)
+                audioEngineService.deleteRecording(at: audioURL)
+                let modeName = modeOverride?.name ?? currentModeName
+                RecentRecordingsManager.shared.addRecording(
+                    text: "[Transcription failed]",
+                    modeName: modeName,
+                    audioFilePath: savedPath
+                )
+                if let path = savedPath {
+                    lastFailedAudioURL = URL(fileURLWithPath: path)
+                }
+            }
         }
 
         do {
@@ -647,6 +667,7 @@ public final class DictationCoordinator: ObservableObject {
             ))
 
             // Show success or warning
+            processingSucceeded = true
             if refinementFailed {
                 onHUDStateChange?(.successWithWarning(message: "Refinement failed, using raw text"))
             } else {
@@ -655,6 +676,80 @@ public final class DictationCoordinator: ObservableObject {
             lastError = nil
 
         } catch {
+            // Attempt fallback to alternative provider before giving up
+            if let fallbackConfig = fallbackProviderConfig() {
+                logHandler?(DebugLog(
+                    event: "Primary Provider Failed, Trying Fallback",
+                    details: [
+                        "primary_error": error.localizedDescription,
+                        "fallback_baseURL": fallbackConfig.baseURL,
+                        "fallback_model": fallbackConfig.model
+                    ]
+                ))
+
+                onHUDStateChange?(.transcribing)
+
+                let savedURL = transcriptionService.baseURL
+                transcriptionService.baseURL = fallbackConfig.baseURL
+
+                do {
+                    let clipboardAge = clipboardMonitor?.clipboardAge()
+                    let fbContext = contextManager.gatherContext(enabled: contextEnabled, clipboardAge: clipboardAge)
+                    let fbCustomRules = modeOverride?.promptRules ?? {
+                        guard let mm = modeManager, let bid = fbContext.bundleID else { return nil as String? }
+                        return mm.detectMode(from: bid).promptRules
+                    }()
+                    let fbVocabulary = vocabularyManager?.toPromptString()
+                    let fbSnippetRules: String? = {
+                        guard let sl = snippetManager?.toPromptString() else { return nil }
+                        return AppConfig.snippetExpansionRules(snippetList: sl)
+                    }()
+
+                    let fbText = try await transcriptionService.transcribeAndRefineSinglePassAudio(
+                        audioFile: audioURL,
+                        context: fbContext,
+                        model: fallbackConfig.model,
+                        language: language,
+                        customFormattingRules: fbCustomRules,
+                        customVocabulary: fbVocabulary,
+                        snippetExpansionRules: fbSnippetRules,
+                        operatorEnabled: operatorEnabled
+                    )
+
+                    transcriptionService.baseURL = savedURL
+
+                    guard isProcessing else { return }
+
+                    let wordCount = fbText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+                    wordsProcessed += wordCount
+                    requestCount += 1
+
+                    try injectionService.injectText(fbText, context: fbContext)
+
+                    let modeName = modeOverride?.name ?? currentModeName
+                    RecentRecordingsManager.shared.addRecording(text: fbText, modeName: modeName)
+
+                    let totalDuration = Date().timeIntervalSince(startTime)
+                    logHandler?(DebugLog(
+                        event: "Fallback Processing Completed",
+                        details: ["total_duration": String(format: "%.2fs", totalDuration)],
+                        duration: totalDuration
+                    ))
+
+                    processingSucceeded = true
+                    onHUDStateChange?(.successWithWarning(message: "Used fallback provider"))
+                    lastError = nil
+                    return
+                } catch {
+                    transcriptionService.baseURL = savedURL
+                    logHandler?(DebugLog(
+                        event: "Fallback Also Failed",
+                        details: ["error": error.localizedDescription]
+                    ))
+                    // Fall through to show original error
+                }
+            }
+
             lastError = error.localizedDescription
             logHandler?(DebugLog(
                 event: "Processing Failed",
@@ -818,6 +913,30 @@ public final class DictationCoordinator: ObservableObject {
         levelTickLogTime = nil
     }
 
+    /// Returns fallback provider configuration if available, or nil if fallback is not possible.
+    private func fallbackProviderConfig() -> (baseURL: String, model: String, keyAccount: String)? {
+        guard useFallbackProvider else { return nil }
+
+        let keychain = KeychainService()
+
+        // Determine current provider from base URL
+        let isCurrentlyGemini = apiBaseURL.lowercased().contains("generativelanguage.googleapis.com")
+
+        if isCurrentlyGemini {
+            // Fallback to OpenAI
+            let account = AppConfig.Security.openAIKeychainAccountName
+            guard keychain.hasAPIKey(forAccount: account) else { return nil }
+            let model = fallbackModel.isEmpty ? AppConfig.API.openAISinglePassModel : fallbackModel
+            return (baseURL: AppConfig.API.defaultBaseURL, model: model, keyAccount: account)
+        } else {
+            // Fallback to Gemini
+            let account = AppConfig.Security.geminiKeychainAccountName
+            guard keychain.hasAPIKey(forAccount: account) else { return nil }
+            let model = fallbackModel.isEmpty ? AppConfig.API.geminiSinglePassModel : fallbackModel
+            return (baseURL: AppConfig.API.geminiOpenAIBaseURL, model: model, keyAccount: account)
+        }
+    }
+
     private func singlePassRoutingState() -> (
         providerNeedsSinglePass: Bool,
         singlePassModelCapable: Bool,
@@ -848,6 +967,44 @@ public final class DictationCoordinator: ObservableObject {
         contextManager.requestAccessibilityPermission()
     }
 
+    /// Retries processing the last failed recording
+    public func retryLastRecording() async {
+        guard let audioURL = lastFailedAudioURL else {
+            logHandler?(DebugLog(event: "Retry Failed", details: ["error": "No failed audio to retry"]))
+            return
+        }
+        guard FileManager.default.fileExists(atPath: audioURL.path) else {
+            logHandler?(DebugLog(event: "Retry Failed", details: ["error": "Audio file no longer exists"]))
+            lastFailedAudioURL = nil
+            return
+        }
+
+        logHandler?(DebugLog(event: "Retry Started", details: ["file": audioURL.lastPathComponent]))
+        lastFailedAudioURL = nil
+        await processRecording(audioURL: audioURL)
+    }
+
+    /// Retries processing a specific failed recording by its RecentRecording ID.
+    public func retryRecording(id: UUID) async {
+        guard let recording = RecentRecordingsManager.shared.recordings.first(where: { $0.id == id }),
+              let audioPath = recording.audioFilePath else {
+            logHandler?(DebugLog(event: "Retry Failed", details: ["error": "Recording not found or no audio"]))
+            return
+        }
+
+        let audioURL = URL(fileURLWithPath: audioPath)
+        guard FileManager.default.fileExists(atPath: audioURL.path) else {
+            logHandler?(DebugLog(event: "Retry Failed", details: ["error": "Audio file no longer exists"]))
+            RecentRecordingsManager.shared.removeRecording(id)
+            return
+        }
+
+        logHandler?(DebugLog(event: "Retry Started", details: ["file": audioURL.lastPathComponent]))
+        // Remove the failed recording entry before retrying (processRecording will add new one on success/failure)
+        RecentRecordingsManager.shared.removeRecording(id)
+        await processRecording(audioURL: audioURL)
+    }
+
     /// Sets a mode override for the current recording
     /// - Parameter modeName: The name of the mode to use
     public func setModeOverride(modeName: String) {
@@ -875,6 +1032,39 @@ public final class DictationCoordinator: ObservableObject {
     /// Clears any mode override
     private func clearModeOverride() {
         modeOverride = nil
+    }
+
+    /// Copies the audio file to Application Support/ContextScribe/FailedRecordings/ for retry.
+    /// Returns the saved file path, or nil if saving failed.
+    private func saveAudioForRetry(from sourceURL: URL) -> String? {
+        guard FileManager.default.fileExists(atPath: sourceURL.path) else { return nil }
+
+        guard let appSupportDir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+
+        let failedDir = appSupportDir
+            .appendingPathComponent("ContextScribe", isDirectory: true)
+            .appendingPathComponent("FailedRecordings", isDirectory: true)
+
+        do {
+            try FileManager.default.createDirectory(at: failedDir, withIntermediateDirectories: true)
+            let destination = failedDir.appendingPathComponent(sourceURL.lastPathComponent)
+            try FileManager.default.copyItem(at: sourceURL, to: destination)
+
+            logHandler?(DebugLog(
+                event: "Audio Saved for Retry",
+                details: ["path": destination.path]
+            ))
+
+            return destination.path
+        } catch {
+            logHandler?(DebugLog(
+                event: "Failed to Save Audio for Retry",
+                details: ["error": error.localizedDescription]
+            ))
+            return nil
+        }
     }
 
     /// Copies the recorded audio file to Downloads for debugging

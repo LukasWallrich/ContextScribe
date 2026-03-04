@@ -8,12 +8,19 @@ public struct RecentRecording: Codable, Identifiable {
     public let timestamp: Date
     public let modeName: String
     public let preview: String
+    public let audioFilePath: String?
 
-    public init(text: String, modeName: String) {
+    /// Whether this recording represents a failed transcription with a saved audio file.
+    public var isFailed: Bool {
+        audioFilePath != nil
+    }
+
+    public init(text: String, modeName: String, audioFilePath: String? = nil) {
         self.id = UUID()
         self.text = text
         self.timestamp = Date()
         self.modeName = modeName
+        self.audioFilePath = audioFilePath
 
         // Create a preview (first 50 characters)
         let maxPreviewLength = 50
@@ -69,13 +76,14 @@ public final class RecentRecordingsManager {
     /// - Parameters:
     ///   - text: The transcribed/refined text
     ///   - modeName: The mode/profile name used
-    public func addRecording(text: String, modeName: String) {
-        // Don't cache empty recordings
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+    ///   - audioFilePath: Path to saved audio file (for failed recordings that can be retried)
+    public func addRecording(text: String, modeName: String, audioFilePath: String? = nil) {
+        // Don't cache empty recordings (unless it's a failed recording with audio)
+        guard audioFilePath != nil || !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return
         }
 
-        let recording = RecentRecording(text: text, modeName: modeName)
+        let recording = RecentRecording(text: text, modeName: modeName, audioFilePath: audioFilePath)
 
         // Add to front of array (most recent first)
         recordings.insert(recording, at: 0)
@@ -92,6 +100,9 @@ public final class RecentRecordingsManager {
 
     /// Clears all cached recordings
     public func clearAllRecordings() {
+        for recording in recordings {
+            deleteAudioFileIfNeeded(recording)
+        }
         recordings.removeAll()
         saveRecordings()
         onRecordingsChanged?(recordings)
@@ -116,7 +127,29 @@ public final class RecentRecordingsManager {
 
     private func trimToMaxRecordings() {
         if recordings.count > maxRecordings {
+            let removed = Array(recordings.suffix(from: maxRecordings))
             recordings = Array(recordings.prefix(maxRecordings))
+
+            // Clean up audio files from removed recordings
+            for recording in removed {
+                deleteAudioFileIfNeeded(recording)
+            }
+        }
+    }
+
+    /// Removes the audio file associated with a recording, if any.
+    private func deleteAudioFileIfNeeded(_ recording: RecentRecording) {
+        guard let path = recording.audioFilePath else { return }
+        try? FileManager.default.removeItem(atPath: path)
+    }
+
+    /// Removes a specific recording by ID (used after successful retry).
+    public func removeRecording(_ id: UUID) {
+        if let index = recordings.firstIndex(where: { $0.id == id }) {
+            let recording = recordings.remove(at: index)
+            deleteAudioFileIfNeeded(recording)
+            saveRecordings()
+            onRecordingsChanged?(recordings)
         }
     }
 
