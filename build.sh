@@ -6,7 +6,24 @@ APP_NAME="ContextScribe"
 BUNDLE_ID="com.contextscribe.app"
 VERSION="0.1.0"
 BUILD_CONFIG="release"
-SIGNING_IDENTITY="${CODESIGN_IDENTITY:--}"
+
+# Signing identity resolution:
+#   1. Explicit CODESIGN_IDENTITY env var wins
+#   2. Otherwise, auto-detect any valid codesigning certificate for stable signing
+#   3. Fall back to ad-hoc ("-") if nothing found
+if [ -n "${CODESIGN_IDENTITY}" ]; then
+    SIGNING_IDENTITY="${CODESIGN_IDENTITY}"
+else
+    AUTO_IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null \
+        | grep -v "CSSMERR" \
+        | head -1 \
+        | sed 's/.*"\(.*\)"/\1/')
+    if [ -n "${AUTO_IDENTITY}" ]; then
+        SIGNING_IDENTITY="${AUTO_IDENTITY}"
+    else
+        SIGNING_IDENTITY="-"
+    fi
+fi
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo "  Building ${APP_NAME} v${VERSION}"
@@ -45,13 +62,14 @@ fi
 echo "\n[6/6] Creating PkgInfo..."
 echo -n "APPL????" > "${BUNDLE_PATH}/Contents/PkgInfo"
 
-# Optional: Code sign. Default is ad-hoc for local testing.
-# For stable keychain trust across builds, set CODESIGN_IDENTITY to a persistent identity,
-# e.g. export CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)".
+# Code sign
 if [ "${SIGNING_IDENTITY}" = "-" ]; then
     echo "\n[SIGNING] Applying ad-hoc signature..."
+    echo "  ⚠ Ad-hoc signing: keychain and accessibility prompts will repeat each build."
+    echo "  To fix: install an Apple Development certificate (Xcode → Settings → Accounts)"
+    echo "  or set CODESIGN_IDENTITY to a persistent identity."
 else
-    echo "\n[SIGNING] Applying signature: ${SIGNING_IDENTITY}"
+    echo "\n[SIGNING] Applying stable signature: ${SIGNING_IDENTITY}"
 fi
 codesign --deep --force --sign "${SIGNING_IDENTITY}" "${BUNDLE_PATH}"
 
