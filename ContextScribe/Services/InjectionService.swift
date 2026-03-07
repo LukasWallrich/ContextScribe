@@ -24,13 +24,17 @@ public final class InjectionService {
     // MARK: - Properties
 
     private let pasteDelay: UInt32
+    private let dryRun: Bool
 
     // MARK: - Initialization
 
     /// Creates a new injection service
-    /// - Parameter pasteDelay: Delay in microseconds after paste (default: 50ms)
-    public init(pasteDelay: UInt32 = AppConfig.UI.pasteDelay) {
+    /// - Parameters:
+    ///   - pasteDelay: Delay in microseconds after paste (default: 50ms)
+    ///   - dryRun: When true, skips the actual Cmd+V simulation (for tests)
+    public init(pasteDelay: UInt32 = AppConfig.UI.pasteDelay, dryRun: Bool = false) {
         self.pasteDelay = pasteDelay
+        self.dryRun = dryRun
     }
 
     // MARK: - Public Methods
@@ -54,8 +58,10 @@ public final class InjectionService {
         // Give clipboard time to be set
         usleep(10000) // 10ms
 
-        // Simulate Cmd+V paste
-        try simulatePaste()
+        // Simulate Cmd+V paste (skipped in dry-run / test mode)
+        if !dryRun {
+            try simulatePaste()
+        }
 
         // Wait for paste to complete before restoring clipboard
         // Use a longer delay to ensure the paste operation completes

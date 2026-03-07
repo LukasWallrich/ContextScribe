@@ -9,7 +9,7 @@ final class InjectionServiceTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        service = InjectionService(pasteDelay: 1000) // 1ms for faster tests
+        service = InjectionService(pasteDelay: 1000, dryRun: true) // 1ms for faster tests, no actual Cmd+V
 
         // Back up the current clipboard
         originalClipboard = NSPasteboard.general.string(forType: .string)
