@@ -28,10 +28,10 @@ ditto -c -k --keepParent "${APP_NAME}.app" "${ZIP_NAME}"
 echo "[3/3] Creating GitHub release ${TAG}..."
 gh release create "${TAG}" "${ZIP_NAME}" \
     --title "${APP_NAME} ${TAG}" \
-    --notes "$(cat <<'EOF'
+    --notes "$(cat <<EOF
 ## Installation
 
-1. Download `'"${ZIP_NAME}"'` below
+1. Download \`${ZIP_NAME}\` below
 2. Unzip and drag `ContextScribe.app` to your Applications folder
 3. On first launch, macOS will warn about an unidentified developer:
    - **Right-click** (or Control-click) the app and choose **Open**

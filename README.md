@@ -2,9 +2,8 @@
 
 > Intelligent dictation for macOS with AI-powered transcription and context awareness.
 
-[![Platform](https://img.shields.io/badge/platform-macOS%2013.0%2B-blue.svg)](https://www.apple.com/macos/)
+[![Platform](https://img.shields.io/badge/platform-macOS%2014.0%2B-blue.svg)](https://www.apple.com/macos/)
 [![Swift](https://img.shields.io/badge/swift-5.9%2B-orange.svg)](https://swift.org)
-[![License](https://img.shields.io/badge/license-Proprietary-red.svg)]()
 
 **Version:** 0.1.0 (Alpha)
 **Status:** Active Development
@@ -13,16 +12,18 @@
 
 ## Overview
 
-ContextScribe is a menu bar application that transforms your voice into perfectly formatted text. Hold Fn to talk (or double-tap Fn to latch recording on), speak naturally, release or double-tap again—and watch your words appear with context-aware refinement powered by AI.
+ContextScribe is a menu bar application that transforms your voice into perfectly formatted text. Hold Fn to talk (or double-tap Fn to latch recording on), speak naturally, release or double-tap again--and watch your words appear with context-aware refinement powered by AI.
 
 ### Key Features
 
 - **Inactivity Handling** - Prompt after ~30s silence; auto-stop after ~40s
-- **AI Transcription** - OpenAI `/audio/transcriptions` (default `whisper-1`, configurable)
-- **Context-Aware Refinement** - GPT models (default `gpt-5-nano`) with clipboard & window awareness
-- **Profile Detection** - Auto-formats for Email, Code, Chat, or Standard contexts
+- **AI Transcription** - OpenAI Whisper or Gemini single-pass audio processing (configurable)
+- **Context-Aware Refinement** - AI models (default `gpt-5-nano` or `gemini-2.5-flash-lite`) with clipboard & window awareness
+- **Custom Modes** - Built-in profiles for Email, Code, Chat, and Standard, plus a full mode editor for custom modes with bundle ID associations
+- **Text Snippets** - Create vocabulary snippets that expand when you say "Insert [name]" or "Paste [name]"
+- **Multi-Provider Support** - Works with OpenAI and Gemini APIs, with automatic provider fallback
 - **Atomic Paste** - Clipboard backup/restore ensures no data loss
-- **Secure** - Keychain API key storage
+- **Secure** - Keychain API key storage (per provider)
 - **Lightweight** - Menu bar only (no dock icon), minimal resource usage
 
 ---
@@ -30,23 +31,35 @@ ContextScribe is a menu bar application that transforms your voice into perfectl
 ## Requirements
 
 ### System
-- macOS 13.0 (Ventura) or later
+- macOS 14.0 (Sonoma) or later
 - Intel or Apple Silicon Mac
 - Microphone access
 - Internet connection (for API calls)
 
 ### API
-- OpenAI API key ([Get one here](https://platform.openai.com/api-keys))
+- An API key for at least one supported provider:
+  - [OpenAI API key](https://platform.openai.com/api-keys)
+  - [Google Gemini API key](https://aistudio.google.com/apikey)
 
 ---
 
 ## Installation
 
+### Download (Recommended)
+
+1. Go to [Releases](https://github.com/LukasWallrich/ContextScribe/releases/latest)
+2. Download the `.zip` file
+3. Unzip and drag `ContextScribe.app` to your Applications folder
+4. On first launch, macOS will warn about an unidentified developer:
+   - **Right-click** (or Control-click) the app and choose **Open**
+   - Click **Open** in the dialog
+   - You only need to do this once
+
 ### Build from Source
 
 ```bash
 # Clone repository
-git clone https://github.com/yourusername/ContextScribe.git
+git clone https://github.com/LukasWallrich/ContextScribe.git
 cd ContextScribe
 
 # Build app bundle
@@ -69,11 +82,11 @@ On first launch, macOS will request:
 
 **Microphone Access** (Required)
 - Allow when prompted, or:
-- System Settings → Privacy & Security → Microphone → Enable ContextScribe
+- System Settings > Privacy & Security > Microphone > Enable ContextScribe
 
 **Accessibility Access** (Required for paste & context)
-- System Settings → Privacy & Security → Accessibility
-- Click 🔒 to unlock
+- System Settings > Privacy & Security > Accessibility
+- Click the lock to unlock
 - Click `+` and add ContextScribe.app
 - Enable the checkbox
 
@@ -82,7 +95,7 @@ On first launch, macOS will request:
 1. Click menu bar icon (microphone)
 2. Select "Settings..."
 3. Go to "Account & API" tab
-4. Paste your OpenAI API key
+4. Paste your OpenAI or Gemini API key
 5. Click "Update"
 
 Your key is stored securely in macOS Keychain.
@@ -119,14 +132,19 @@ Click the microphone icon to access:
 - **Language** - Transcription language (EN, ES, FR, DE, JA, ZH, etc.)
 - **Microphone Source** - Select input device
 
-#### 2. Account & API
-- **API Key** - OpenAI key (stored in Keychain)
-- **Refinement Model** - gpt-5-nano (fixed in v0.1)
+#### 2. Modes
+- **Built-in Modes** - Standard, Email, Code, Chat
+- **Custom Modes** - Create your own with custom prompt rules, icons, and bundle ID associations
+- **HUD Override** - Select mode from the floating HUD during recording
+
+#### 3. Account & API
+- **API Key** - OpenAI or Gemini key (stored in Keychain, per provider)
+- **Refinement Model** - Configurable (default `gpt-5-nano` for OpenAI, `gemini-2.5-flash-lite` for Gemini)
 - **Usage Statistics**
   - Audio Processed: Total recording time
   - Requests: API call count
 
-#### 3. Context & Privacy
+#### 4. Context & Privacy
 - **Enhance with Context** - Toggle context gathering
   - When ON: Analyzes clipboard, window title, app name
   - When OFF: Raw transcript only
@@ -136,7 +154,7 @@ Click the microphone icon to access:
   - Window Title
   - Clipboard Content (adjustable, default 5000 chars)
 
-#### 4. General
+#### 5. General
 - **Launch at Login** - Start automatically on login
 - **Global Hotkey** - Fn (hold to record, double-tap to toggle)
 - **Floating HUD** - Show/hide status overlay
@@ -144,28 +162,34 @@ Click the microphone icon to access:
 
 ---
 
-## Context-Aware Profiles
+## Context-Aware Modes
 
 ContextScribe automatically detects your active application and adjusts formatting:
 
-| Profile | Apps | Behavior |
-|---------|------|----------|
+| Mode | Apps | Behavior |
+|------|------|----------|
 | **Email** | Mail, Outlook, Gmail | Proper capitalization, formal tone |
 | **Code** | VS Code, Xcode, IntelliJ | Lowercase, no auto-caps, technical terms |
 | **Chat** | Slack, Discord, Messages | Casual, lowercase, emojis OK |
 | **Standard** | Everything else | Balanced formatting |
 
-Detected from 20+ bundle IDs including:
-- Code: com.microsoft.VSCode, com.apple.dt.Xcode, com.jetbrains.*
-- Email: com.apple.mail, com.microsoft.Outlook
-- Chat: com.tinyspeck.slackmacgap, com.hnc.Discord
+You can also create **custom modes** with your own prompt rules and associate them with specific apps via bundle IDs.
+
+---
+
+## Text Snippets
+
+Create reusable text snippets that expand during dictation:
+- Say **"Insert [snippet name]"** or **"Paste [snippet name]"** to expand
+- You can also say **"my"** before the name, e.g. "Insert my linkedin"
+- Manage snippets in Settings, with suggested common snippets to get started
 
 ---
 
 ## Troubleshooting
 
 ### Microphone Permission Denied
-1. System Settings → Privacy & Security → Microphone
+1. System Settings > Privacy & Security > Microphone
 2. Find ContextScribe in list
 3. Enable checkbox
 4. Restart app
@@ -176,9 +200,9 @@ Detected from 20+ bundle IDs including:
 3. Check target app accepts Cmd+V paste
 
 ### API Key Errors
-- **"API key not found"** - Add key in Settings → Account & API
+- **"API key not found"** - Add key in Settings > Account & API
 - **"Invalid API key"** - Verify key is correct and active
-- **"Rate limit exceeded"** - Wait a few minutes, check OpenAI usage limits
+- **"Rate limit exceeded"** - Wait a few minutes, check provider usage limits
 
 ### Recording Not Starting
 1. Check microphone connected and selected
@@ -192,7 +216,7 @@ Detected from 20+ bundle IDs including:
 
 ### Build Requirements
 
-- macOS 13.0+
+- macOS 14.0+
 - Xcode 15+ or Swift 6.2.1+
 - Swift Package Manager (no external dependencies)
 
@@ -208,7 +232,7 @@ swift build -c release
 # Full app bundle
 ./build.sh
 
-# Run tests (99 tests, 2 require API key)
+# Run tests (187 tests across 13 suites)
 swift test
 
 # Run with API integration tests
@@ -217,12 +241,12 @@ OPENAI_API_KEY=sk-... swift test
 
 ### Testing
 
-99 comprehensive unit tests across 8 suites. Run with `swift test`.
+187 comprehensive unit tests across 13 suites. Run with `swift test`.
 
 ### API Configuration
 
 - **Transcription Model:** `whisper-1` by default (configurable in Settings)
-- **Refinement Model:** `gpt-5-nano` by default (configurable in Settings)
+- **Refinement Model:** `gpt-5-nano` or `gemini-2.5-flash-lite` by default (configurable in Settings)
 - **Audio Format:** WAV (16kHz, mono, PCM)
 - **Inactivity Handling:** prompt after ~30s silence; auto-stop after ~40s
 - **Safety Timeout:** currently 300s (5 min) via `AppConfig.Audio.safetyTimeoutSeconds` (Settings wiring WIP)
@@ -233,11 +257,11 @@ OPENAI_API_KEY=sk-... swift test
 
 ### Data Collection
 ContextScribe does **NOT** collect or transmit any telemetry, analytics, or usage data to any servers except:
-- Audio recordings sent to OpenAI `/audio/transcriptions` for transcription (model configurable; default `whisper-1`)
-- Context + transcript sent to OpenAI `chat/completions` for refinement (model configurable; default `gpt-5-nano`)
+- Audio recordings sent to your configured provider for transcription
+- Context + transcript sent to your configured provider for refinement
 
 ### Data Storage
-- **API Keys** - Stored in macOS Keychain (encrypted)
+- **API Keys** - Stored in macOS Keychain (encrypted, per provider)
 - **Settings** - Stored in UserDefaults (local only)
 - **Audio Files** - Temporary files deleted immediately after processing
 - **No Cloud Sync** - All data stays on your Mac
@@ -245,18 +269,20 @@ ContextScribe does **NOT** collect or transmit any telemetry, analytics, or usag
 ### Permissions Required
 - **Microphone** - Record your voice for transcription
 - **Accessibility** - Read window title/clipboard and simulate paste
-- **Network** - API calls to OpenAI (api.openai.com)
+- **Network** - API calls to your configured provider
 
 ---
 
 ## Roadmap
 
 ### v0.1 (Alpha) - Current Release
-- ✅ Core dictation workflow
-- ✅ Context-aware profiles
-- ✅ Launch at login
-- ✅ Floating HUD
-- ✅ Comprehensive tests
+- Core dictation workflow
+- Context-aware modes (built-in + custom)
+- Multi-provider support (OpenAI + Gemini)
+- Text snippets
+- Launch at login
+- Floating HUD
+- Comprehensive tests
 
 ### v0.2 (Planned)
 - [ ] Sound feedback (chimes)
@@ -272,32 +298,25 @@ ContextScribe does **NOT** collect or transmit any telemetry, analytics, or usag
 A: Fn is ergonomic (thumb press) and rarely used for dictation-length holds. Custom hotkeys coming in v0.2, and you can now double-tap Fn to latch recording without holding.
 
 **Q: Does it work offline?**
-A: No, v0.1 requires internet for OpenAI API. Offline mode planned for v0.3.
+A: No, v0.1 requires internet for API calls. Offline mode planned for a future release.
 
 **Q: How much does it cost to use?**
-A: Costs depend on the transcription/refinement models you select. See OpenAI pricing for the models you use.
+A: Costs depend on the transcription/refinement models you select. See your provider's pricing for the models you use.
 
 **Q: What languages are supported?**
-A: Language support depends on the transcription model you select (default `whisper-1`). Select in Settings → Dictation.
-
----
-
-## License
-
-ContextScribe v0.1 - Proprietary Software
-© 2025. All rights reserved.
+A: Language support depends on the transcription model you select (default `whisper-1`). Select in Settings > Dictation.
 
 ---
 
 ## Acknowledgments
 
 Built with:
-- OpenAI `whisper-1` - Speech recognition
-- OpenAI GPT-5-nano - Text refinement
+- OpenAI Whisper - Speech recognition
+- OpenAI GPT / Google Gemini - Text refinement
 - Swift & SwiftUI - macOS development
 - SF Symbols - Icons
 
 ---
 
-**Last Updated:** 2025-12-18
+**Last Updated:** 2026-03-07
 **Build:** v0.1.0 (1)
