@@ -5,6 +5,7 @@ struct VocabularySnippetsView: View {
     @State private var vocabularyInput = ""
     @State private var showingAddSnippetSheet = false
     @State private var showingSuggestedSnippets = false
+    @State private var suggestedSnippetsList = SnippetManager.suggestedSnippets()
 
     var body: some View {
         ScrollView {
@@ -101,38 +102,55 @@ struct VocabularySnippetsView: View {
                         .buttonStyle(.bordered)
                     }
 
-                    Text("Create text snippets that expand when you say \"Insert [snippet name]\" or \"Paste [snippet name]\".")
+                    Text("Create text snippets that expand when you say \"Insert [snippet name]\" or \"Paste [snippet name]\". You can also say \"my\" before the name, e.g. \"Insert my linkedin\".")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
                     // Suggested snippets section (collapsible)
-                    DisclosureGroup("Suggested Snippets", isExpanded: $showingSuggestedSnippets) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Click to add common snippets:")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                                .padding(.top, 8)
-
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
-                                ForEach(SnippetManager.suggestedSnippets()) { snippet in
-                                    Button {
-                                        appState.snippetManager.addSnippet(snippet)
-                                        appState.saveSettings()
-                                    } label: {
-                                        HStack(spacing: 4) {
-                                            Image(systemName: "plus.circle")
-                                            Text(snippet.key)
-                                        }
-                                        .font(.caption)
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .controlSize(.small)
-                                    .disabled(appState.snippetManager.snippets.contains { $0.key.lowercased() == snippet.key.lowercased() })
-                                    .opacity(appState.snippetManager.snippets.contains { $0.key.lowercased() == snippet.key.lowercased() } ? 0.5 : 1.0)
-                                }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Button {
+                            showingSuggestedSnippets.toggle()
+                        } label: {
+                            HStack {
+                                Image(systemName: showingSuggestedSnippets ? "chevron.down" : "chevron.right")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .frame(width: 12)
+                                Text("Suggested Snippets")
+                                    .foregroundColor(.primary)
+                                Spacer()
                             }
                         }
-                        .padding(.bottom, 8)
+                        .buttonStyle(.plain)
+
+                        if showingSuggestedSnippets {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Click to add common snippets:")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                    .padding(.top, 8)
+
+                                LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 8)], spacing: 8) {
+                                    ForEach(suggestedSnippetsList) { snippet in
+                                        Button {
+                                            appState.snippetManager.addSnippet(snippet)
+                                            appState.saveSettings()
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Image(systemName: "plus.circle")
+                                                Text(snippet.key)
+                                            }
+                                            .font(.caption)
+                                        }
+                                        .buttonStyle(.bordered)
+                                        .controlSize(.small)
+                                        .disabled(appState.snippetManager.snippets.contains { $0.key.lowercased() == snippet.key.lowercased() })
+                                        .opacity(appState.snippetManager.snippets.contains { $0.key.lowercased() == snippet.key.lowercased() } ? 0.5 : 1.0)
+                                    }
+                                }
+                            }
+                            .padding(.bottom, 8)
+                        }
                     }
                     .padding(12)
                     .background(Color(NSColor.controlBackgroundColor))
