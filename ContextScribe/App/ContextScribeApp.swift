@@ -26,6 +26,7 @@ struct ContextScribeApp: App {
 }
 
 class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    private static let didShowInitialSettingsKey = "didShowInitialSettings"
     var statusItem: NSStatusItem?
     var floatingHUD: FloatingHUDWindow?
     var coordinator: DictationCoordinator?
@@ -128,6 +129,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         Task { @MainActor in
             self.configureAppStateBindingsIfReady()
         }
+
+        // First launch UX: show Settings so users can grant permissions and add API keys.
+        if !UserDefaults.standard.bool(forKey: Self.didShowInitialSettingsKey) {
+            UserDefaults.standard.set(true, forKey: Self.didShowInitialSettingsKey)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                self?.openSettings()
+            }
+        }
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -144,11 +153,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
 
     private func setupMenuBar() {
-        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
         let menuBarIcon = MenuBarIconGenerator.createMenuBarIcon()
         if let button = statusItem?.button {
             button.image = menuBarIcon
+            button.title = ""
+            button.imagePosition = .imageOnly
             button.toolTip = "ContextScribe - Hold or double-tap Fn to dictate"
         }
 
@@ -362,6 +373,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // If settings window already exists, just bring it to front
         if let window = settingsWindow {
             window.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
             return
         }
 
@@ -395,6 +407,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
 
         window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
         self.settingsWindow = window
     }
 

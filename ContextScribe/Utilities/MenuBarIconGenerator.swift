@@ -15,43 +15,28 @@ struct MenuBarIconGenerator {
     }
 
     private static func loadLogoImage() -> NSImage? {
-        // Look in both the SwiftPM resource bundle and the main bundle
-        let bundles: [Bundle] = [
-            Bundle.module,
-            Bundle.main
-        ]
-
-        // Try multiple possible paths for the icon file
+        // Load from app bundle resources for distributed .app builds.
+        let bundle = Bundle.main
         let possibleNames = ["MenuBarIcon", "AppIcon", "ContextScribeLogo"]
-        for bundle in bundles {
-            for name in possibleNames {
-                if let image = bundle.image(forResource: NSImage.Name(name)) {
-                    return scaleImageForMenuBar(image)
-                }
+        for name in possibleNames {
+            if let image = bundle.image(forResource: NSImage.Name(name)) {
+                return prepareImageForMenuBar(image)
             }
+        }
 
-            if let url = bundle.url(forResource: "MenuBarIcon", withExtension: "png"),
-               let image = NSImage(contentsOf: url) {
-                return scaleImageForMenuBar(image)
-            }
+        if let url = bundle.url(forResource: "MenuBarIcon", withExtension: "png"),
+           let image = NSImage(contentsOf: url) {
+            return prepareImageForMenuBar(image)
         }
 
         return nil
     }
 
-    private static func scaleImageForMenuBar(_ image: NSImage) -> NSImage {
-        let menuBarSize = NSSize(width: 22, height: 22)
-        let scaledImage = NSImage(size: menuBarSize)
-
-        scaledImage.lockFocus()
-        image.draw(in: NSRect(origin: .zero, size: menuBarSize),
-                   from: NSRect(origin: .zero, size: image.size),
-                   operation: .sourceOver,
-                   fraction: 1.0)
-        scaledImage.unlockFocus()
-
-        scaledImage.isTemplate = false
-        return scaledImage
+    private static func prepareImageForMenuBar(_ image: NSImage) -> NSImage {
+        let menuBarImage = image.copy() as? NSImage ?? image
+        menuBarImage.size = NSSize(width: 18, height: 18)
+        menuBarImage.isTemplate = false
+        return menuBarImage
     }
 
     private static func drawFallbackIcon() -> NSImage {
@@ -109,7 +94,6 @@ struct MenuBarIconGenerator {
 
         image.unlockFocus()
 
-        // Don't use template mode - we want the gradient colors to show
         image.isTemplate = false
 
         return image
