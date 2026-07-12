@@ -624,7 +624,21 @@ struct ContextSettingsView: View {
                 }
 
                 VStack(spacing: 8) {
-                    Slider(value: $appState.safetyTimeout, in: 60...600, step: 60)
+                    Slider(
+                        value: Binding(
+                            get: {
+                                // 0 means "no limit"; show the slider at its top position.
+                                appState.safetyTimeout == 0 ? 600.0 : appState.safetyTimeout
+                            },
+                            set: { newValue in
+                                // Top position maps to 0 (disabled) so "No Limit" truly removes the cap.
+                                appState.safetyTimeout = newValue >= 600 ? 0 : newValue
+                                appState.saveSettings()
+                            }
+                        ),
+                        in: 60...600,
+                        step: 60
+                    )
 
                     HStack {
                         Text("1 min")
@@ -782,7 +796,7 @@ struct ContextSettingsView: View {
     }
 
     private func formatTimeout(_ seconds: Double) -> String {
-        if seconds >= 600 {
+        if seconds == 0 || seconds >= 600 {
             return "No Limit"
         }
         let minutes = Int(seconds) / 60
