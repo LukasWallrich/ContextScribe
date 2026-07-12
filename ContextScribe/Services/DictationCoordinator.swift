@@ -309,6 +309,15 @@ public final class DictationCoordinator: ObservableObject {
             onHUDStateChange?(.recording(profile: modeName, availableModes: availableModeNames, partialText: nil))
 
         } catch {
+            // Tear down cleanly so a mid-start failure doesn't leave the app stuck in the
+            // "recording" state (which would block all future recordings via the guard above).
+            audioEngineService.cancelRecording()  // discards any captured audio without processing
+            stopLevelMonitoring()
+            stopPartialTranscriptionTimer()
+            audioLevelMonitor.stopMonitoring()
+            currentRecordingURL = nil
+            isRecording = false
+
             lastError = error.localizedDescription
             logHandler?(DebugLog(event: "Recording Failed", details: ["error": error.localizedDescription]))
             onHUDStateChange?(.error(message: "Recording failed"))
