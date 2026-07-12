@@ -4,3 +4,10 @@
 
 # Local HOME override (used for sandboxed SwiftPM runs)
 .home/
+
+# Built app bundle and release archives (distributed via GitHub Releases)
+ContextScribe.app/
+ContextScribe-*.zip
+
+# Local Claude Code settings (machine-specific permissions)
+.claude/settings.local.json
