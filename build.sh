@@ -6,6 +6,7 @@ APP_NAME="ContextScribe"
 BUNDLE_ID="com.contextscribe.app"
 VERSION="0.1.0"
 BUILD_CONFIG="release"
+ENTITLEMENTS_PATH="${APP_NAME}/${APP_NAME}.entitlements"
 
 # Signing identity resolution:
 #   1. Explicit CODESIGN_IDENTITY env var wins
@@ -62,16 +63,29 @@ fi
 echo "\n[6/6] Creating PkgInfo..."
 echo -n "APPL????" > "${BUNDLE_PATH}/Contents/PkgInfo"
 
+# Remove inherited extended attributes before signing/packaging.
+# This avoids carrying provenance/MACL metadata into distributed archives.
+xattr -cr "${BUNDLE_PATH}" 2>/dev/null || true
+
 # Code sign
 if [ "${SIGNING_IDENTITY}" = "-" ]; then
-    echo "\n[SIGNING] Applying ad-hoc signature..."
+    ADHOC_ENTITLEMENTS_PATH="$(mktemp /tmp/contextscribe-adhoc-entitlements.XXXXXX)"
+
+    echo "\n[SIGNING] Applying ad-hoc signature with compatibility entitlements..."
     echo "  ⚠ Ad-hoc signing: keychain and accessibility prompts will repeat each build."
     echo "  To fix: install an Apple Development certificate (Xcode → Settings → Accounts)"
     echo "  or set CODESIGN_IDENTITY to a persistent identity."
+
+    # Restricted in unsigned/ad-hoc distribution; causes launch failures on target Macs.
+    cp "${ENTITLEMENTS_PATH}" "${ADHOC_ENTITLEMENTS_PATH}"
+    /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.login-item" "${ADHOC_ENTITLEMENTS_PATH}" >/dev/null 2>&1 || true
+
+    codesign --deep --force --entitlements "${ADHOC_ENTITLEMENTS_PATH}" --sign "-" "${BUNDLE_PATH}"
+    rm -f "${ADHOC_ENTITLEMENTS_PATH}"
 else
     echo "\n[SIGNING] Applying stable signature: ${SIGNING_IDENTITY}"
+    codesign --deep --force --entitlements "${ENTITLEMENTS_PATH}" --sign "${SIGNING_IDENTITY}" "${BUNDLE_PATH}"
 fi
-codesign --deep --force --sign "${SIGNING_IDENTITY}" "${BUNDLE_PATH}"
 
 # Success
 echo "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
