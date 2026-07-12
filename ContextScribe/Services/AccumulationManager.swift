@@ -2,8 +2,12 @@ import Foundation
 
 /// Manages "accumulation mode": when active, refined dictations are appended to a
 /// buffer instead of being pasted immediately. The buffer is released (copied) on
-/// request. Mirrors `RecentRecordingsManager`'s singleton + callback + UserDefaults
-/// pattern so the menu can rebuild whenever state changes.
+/// request. Both the buffer (`entries`) and the mode (`isActive`) persist across
+/// launches so they survive a relaunch together — a buffer left half-full stays
+/// paired with the mode that was collecting it. Each capture surfaces an "Added to
+/// buffer" HUD, so nothing is silently swallowed even when the mode was inherited
+/// from a previous session. Mirrors `RecentRecordingsManager`'s singleton + callback
+/// + UserDefaults pattern so the menu can rebuild whenever state changes.
 public final class AccumulationManager {
 
     // MARK: - Singleton
@@ -19,11 +23,13 @@ public final class AccumulationManager {
 
     private let entriesKey = "accumulationEntries"
     private let keepActiveKey = "accumulationKeepActiveAfterRelease"
+    private let isActiveKey = "accumulationIsActive"
 
     // MARK: - State
 
-    /// Whether accumulation mode is currently on. Not persisted: always starts off so
-    /// a relaunch never silently swallows dictations into the buffer.
+    /// Whether accumulation mode is currently on. Persisted alongside `entries` so the
+    /// mode and the buffer it was collecting survive a relaunch together; the
+    /// "Added to buffer" HUD keeps each capture visible so nothing is silently swallowed.
     public private(set) var isActive: Bool = false
 
     /// Refined dictation chunks in the order they were captured.
@@ -46,6 +52,7 @@ public final class AccumulationManager {
 
     private init() {
         loadEntries()
+        isActive = UserDefaults.standard.bool(forKey: isActiveKey)
     }
 
     // MARK: - Derived state
@@ -64,6 +71,7 @@ public final class AccumulationManager {
     public func setActive(_ active: Bool) {
         guard active != isActive else { return }
         isActive = active
+        saveActive()
         onChanged?()
     }
 
@@ -91,12 +99,17 @@ public final class AccumulationManager {
         entries.removeAll()
         if deactivate {
             isActive = false
+            saveActive()
         }
         saveEntries()
         onChanged?()
     }
 
     // MARK: - Persistence
+
+    private func saveActive() {
+        UserDefaults.standard.set(isActive, forKey: isActiveKey)
+    }
 
     private func saveEntries() {
         do {

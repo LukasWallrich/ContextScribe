@@ -89,8 +89,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             Task { @MainActor in
                 guard let self = self else { return }
 
-                // Menu bar icon remains static - HUD provides all visual feedback
-                // No update needed for menu bar icon
+                // Keep the menu's Start/Stop Dictation item in sync with recording state.
+                // This fires on every state transition (recording start, stop, success, etc.)
+                // on the main thread, independent of whether the HUD is enabled.
+                self.setupMenu()
 
                 // Update HUD if enabled
                 let appState = self.appState
@@ -275,10 +277,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
         menu.addItem(NSMenuItem.separator())
 
-        // Record action
+        // Record action — reflects live recording state and toggles it.
+        let isRecording = coordinator?.isRecording == true
         menu.addItem(NSMenuItem(
-            title: "Start Dictation (Fn key)",
-            action: #selector(startDictation),
+            title: isRecording ? "Stop Dictation" : "Start Dictation (Fn key)",
+            action: #selector(toggleDictation),
             keyEquivalent: ""
         ))
 
@@ -421,10 +424,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
     }
 
-    @objc func startDictation() {
-        Task { @MainActor in
-            await coordinator?.startRecording()
-        }
+    /// Starts or stops dictation. Backs the menu item, which flips between
+    /// "Start Dictation" and "Stop Dictation" to match `coordinator.isRecording`.
+    @objc func toggleDictation() {
+        toggleRecording()
     }
 
     @objc func copyRecentRecording(_ sender: NSMenuItem) {
