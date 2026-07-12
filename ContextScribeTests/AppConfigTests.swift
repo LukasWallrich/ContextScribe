@@ -16,7 +16,9 @@ final class AppConfigTests: XCTestCase {
 
     func testAPISettings() {
         XCTAssertEqual(AppConfig.API.transcriptionModel, "whisper-1")
-        XCTAssertEqual(AppConfig.API.refinementModel, "gpt-5-nano")
+        XCTAssertEqual(AppConfig.API.refinementModel, "gemini-2.5-flash-lite")
+        XCTAssertEqual(AppConfig.API.refinementModel, AppConfig.StateDefaults.refinementModel,
+                       "Legacy refinement model constant must match the default the app actually uses")
         XCTAssertEqual(AppConfig.API.apiTimeout, 10.0)
         XCTAssertEqual(AppConfig.API.transcriptionLanguageDefault, "en")
     }

@@ -39,9 +39,12 @@ public struct AppConfig {
         public static let defaultBaseURL = "https://api.openai.com/v1"
         public static let geminiOpenAIBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
         public static let transcriptionModel = "whisper-1"
-        public static let refinementModel = "gpt-5-nano"
         public static let openAISinglePassModel = "gpt-audio-mini"
         public static let geminiSinglePassModel = "gemini-2.5-flash-lite"
+        // Default refinement model. Kept in sync with StateDefaults.refinementModel, which is
+        // what the running app actually uses; this constant is the fallback for call sites that
+        // don't read AppState (e.g. TranscriptionService/DictationCoordinator defaults).
+        public static let refinementModel = geminiSinglePassModel
         public static let apiTimeout: TimeInterval = 10.0
         public static let transcriptionLanguageDefault = "en"
     }

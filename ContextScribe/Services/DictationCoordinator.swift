@@ -565,28 +565,20 @@ public final class DictationCoordinator: ObservableObject {
             ))
 
             func runTwoStepPipeline() async throws -> (text: String, refinementFailed: Bool) {
-                // Whisper always lives on OpenAI — temporarily swap URL if needed
-                let needsURLSwap = !transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
-                let savedURL = apiBaseURL
-                if needsURLSwap {
-                    transcriptionService.baseURL = AppConfig.API.defaultBaseURL
-                }
-                let rawText: String
-                do {
-                    rawText = try await transcriptionService.transcribe(
-                        audioFile: audioURL,
-                        model: transcriptionModel,
-                        language: String(language.prefix(2)).lowercased()
+                // Two-step transcription needs an OpenAI-compatible /audio/transcriptions
+                // endpoint (e.g. Whisper). The configured base URL (e.g. Gemini) may not
+                // expose one, in which case fail with a clear, actionable message rather
+                // than an opaque API/no-key error.
+                guard transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL) else {
+                    throw TranscriptionService.TranscriptionError.apiError(
+                        "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable single-pass mode in Settings → Account & API, or switch to an OpenAI-compatible transcription endpoint."
                     )
-                } catch {
-                    if needsURLSwap {
-                        transcriptionService.baseURL = savedURL
-                    }
-                    throw error
                 }
-                if needsURLSwap {
-                    transcriptionService.baseURL = savedURL
-                }
+                let rawText = try await transcriptionService.transcribe(
+                    audioFile: audioURL,
+                    model: transcriptionModel,
+                    language: String(language.prefix(2)).lowercased()
+                )
 
                 guard !wasCancelled else { return (rawText, false) }
 
@@ -625,7 +617,7 @@ public final class DictationCoordinator: ObservableObject {
 
             if providerNeedsSinglePass && !singlePassModelCapable {
                 throw TranscriptionService.TranscriptionError.apiError(
-                    "Current API base URL does not support two-step transcription. Enable one-pass mode and choose a compatible audio model."
+                    "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable single-pass mode in Settings → Account & API and choose a compatible audio model, or switch to an OpenAI-compatible transcription endpoint."
                 )
             }
 
