@@ -27,6 +27,8 @@ public class FloatingHUDWindow: NSWindow {
         case refining                  // Refinement phase
         case success
         case successWithWarning(message: String)
+        case addedToBuffer(count: Int)              // Dictation appended to accumulation buffer
+        case accumulationToggled(active: Bool, count: Int)  // Accumulation mode turned on/off
         case error(message: String)
         case hidden
 
@@ -53,6 +55,10 @@ public class FloatingHUDWindow: NSWindow {
                 return true
             case let (.successWithWarning(m1), .successWithWarning(m2)):
                 return m1 == m2
+            case let (.addedToBuffer(c1), .addedToBuffer(c2)):
+                return c1 == c2
+            case let (.accumulationToggled(a1, c1), .accumulationToggled(a2, c2)):
+                return a1 == a2 && c1 == c2
             case let (.error(m1), .error(m2)):
                 return m1 == m2
             case (.hidden, .hidden):
@@ -173,6 +179,14 @@ public class FloatingHUDWindow: NSWindow {
             }
         } else if case .successWithWarning = state {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                self?.setState(.hidden)
+            }
+        } else if case .addedToBuffer = state {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+                self?.setState(.hidden)
+            }
+        } else if case .accumulationToggled = state {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
                 self?.setState(.hidden)
             }
         } else if case .error = state {
@@ -538,6 +552,10 @@ struct HUDContentView: View {
             return Image(systemName: "checkmark.circle.fill")
         case .successWithWarning:
             return Image(systemName: "exclamationmark.triangle.fill")
+        case .addedToBuffer:
+            return Image(systemName: "tray.and.arrow.down.fill")
+        case .accumulationToggled(let active, _):
+            return Image(systemName: active ? "tray.full.fill" : "tray")
         case .error:
             return Image(systemName: "exclamationmark.circle.fill")
         case .hidden:
@@ -561,6 +579,8 @@ struct HUDContentView: View {
             return .green
         case .successWithWarning:
             return .orange
+        case .addedToBuffer, .accumulationToggled:
+            return .blue
         case .error:
             return .red
         case .hidden:
@@ -584,6 +604,8 @@ struct HUDContentView: View {
             return .green.opacity(0.3)
         case .successWithWarning:
             return .orange.opacity(0.3)
+        case .addedToBuffer, .accumulationToggled:
+            return .blue.opacity(0.3)
         case .error:
             return .red.opacity(0.3)
         case .hidden:
@@ -607,6 +629,10 @@ struct HUDContentView: View {
             return "Done"
         case .successWithWarning:
             return "Done (with warning)"
+        case .addedToBuffer:
+            return "Added to buffer"
+        case .accumulationToggled(let active, _):
+            return active ? "Accumulating" : "Accumulation off"
         case .error:
             return "Error"
         case .hidden:
@@ -630,6 +656,11 @@ struct HUDContentView: View {
             return nil
         case .successWithWarning(let message):
             return message
+        case .addedToBuffer(let count):
+            return count == 1 ? "1 note" : "\(count) notes"
+        case .accumulationToggled(_, let count):
+            guard count > 0 else { return nil }
+            return count == 1 ? "1 note in buffer" : "\(count) notes in buffer"
         case .error(let message):
             return message
         default:

@@ -651,12 +651,10 @@ public final class DictationCoordinator: ObservableObject {
                 details: ["text": refinedText]
             ))
 
-            // Inject text
-            try injectionService.injectText(refinedText, context: context)
-
-            // Cache the recording for recovery
+            // Deliver text: accumulate into the buffer when accumulation mode is active,
+            // otherwise paste immediately and cache as a recent recording.
             let modeName = modeOverride?.name ?? currentModeName
-            RecentRecordingsManager.shared.addRecording(text: refinedText, modeName: modeName)
+            let accumulated = try deliverRefinedText(refinedText, context: context, modeName: modeName)
 
             let totalDuration = Date().timeIntervalSince(startTime)
 
@@ -668,7 +666,9 @@ public final class DictationCoordinator: ObservableObject {
 
             // Show success or warning
             processingSucceeded = true
-            if refinementFailed {
+            if accumulated {
+                onHUDStateChange?(.addedToBuffer(count: AccumulationManager.shared.entries.count))
+            } else if refinementFailed {
                 onHUDStateChange?(.successWithWarning(message: "Refinement failed, using raw text"))
             } else {
                 onHUDStateChange?(.success)
@@ -724,10 +724,8 @@ public final class DictationCoordinator: ObservableObject {
                     wordsProcessed += wordCount
                     requestCount += 1
 
-                    try injectionService.injectText(fbText, context: fbContext)
-
                     let modeName = modeOverride?.name ?? currentModeName
-                    RecentRecordingsManager.shared.addRecording(text: fbText, modeName: modeName)
+                    let accumulated = try deliverRefinedText(fbText, context: fbContext, modeName: modeName)
 
                     let totalDuration = Date().timeIntervalSince(startTime)
                     logHandler?(DebugLog(
@@ -737,7 +735,11 @@ public final class DictationCoordinator: ObservableObject {
                     ))
 
                     processingSucceeded = true
-                    onHUDStateChange?(.successWithWarning(message: "Used fallback provider"))
+                    if accumulated {
+                        onHUDStateChange?(.addedToBuffer(count: AccumulationManager.shared.entries.count))
+                    } else {
+                        onHUDStateChange?(.successWithWarning(message: "Used fallback provider"))
+                    }
                     lastError = nil
                     return
                 } catch {
@@ -757,6 +759,20 @@ public final class DictationCoordinator: ObservableObject {
             ))
             onHUDStateChange?(.error(message: "Processing failed"))
         }
+    }
+
+    /// Routes refined text to its destination: the accumulation buffer when accumulation
+    /// mode is active, otherwise immediate injection plus a recent-recordings entry.
+    /// - Returns: `true` if the text was accumulated (caller shows the buffer HUD state).
+    @discardableResult
+    private func deliverRefinedText(_ text: String, context: ContextData, modeName: String) throws -> Bool {
+        if AccumulationManager.shared.isActive {
+            AccumulationManager.shared.append(text)
+            return true
+        }
+        try injectionService.injectText(text, context: context)
+        RecentRecordingsManager.shared.addRecording(text: text, modeName: modeName)
+        return false
     }
 
     private func startLevelMonitoring() {

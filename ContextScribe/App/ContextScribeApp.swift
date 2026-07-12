@@ -37,7 +37,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     private var fnKeyIsDown = false
     private var fnPressTimestamp: TimeInterval = 0
     private var fnLastTapTimestamp: TimeInterval?
-    private var fnTapResetWorkItem: DispatchWorkItem?
+    private var fnTapCount = 0
+    private var fnTapDispatchWorkItem: DispatchWorkItem?
     private var fnHoldStartWorkItem: DispatchWorkItem?
     private var fnRecordingStartedByHold = false
     private let fnTapMaxDuration: TimeInterval = 0.25
@@ -172,6 +173,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 self?.setupMenu()
             }
         }
+
+        // Rebuild the menu whenever accumulation mode/buffer changes
+        AccumulationManager.shared.onChanged = { [weak self] in
+            DispatchQueue.main.async {
+                self?.setupMenu()
+            }
+        }
     }
 
     private func setupMenu() {
@@ -217,6 +225,55 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
             menu.addItem(NSMenuItem.separator())
         }
+
+        // Accumulation mode section
+        let accumulation = AccumulationManager.shared
+        let accumulateToggle = NSMenuItem(
+            title: "Accumulate dictations (triple-tap Fn)",
+            action: #selector(toggleAccumulationMode),
+            keyEquivalent: ""
+        )
+        accumulateToggle.state = accumulation.isActive ? .on : .off
+        accumulateToggle.toolTip = "When on, dictations collect in a buffer instead of pasting"
+        menu.addItem(accumulateToggle)
+
+        if accumulation.isActive || !accumulation.entries.isEmpty {
+            let noteCount = accumulation.entries.count
+            let headerItem = NSMenuItem(
+                title: noteCount == 1 ? "  Accumulated (1 note)" : "  Accumulated (\(noteCount) notes)",
+                action: nil,
+                keyEquivalent: ""
+            )
+            headerItem.isEnabled = false
+            menu.addItem(headerItem)
+
+            let copyItem = NSMenuItem(
+                title: "  Copy all to clipboard",
+                action: #selector(copyAccumulatedBuffer),
+                keyEquivalent: ""
+            )
+            copyItem.isEnabled = noteCount > 0
+            menu.addItem(copyItem)
+
+            let clearItem = NSMenuItem(
+                title: "  Clear buffer",
+                action: #selector(clearAccumulatedBuffer),
+                keyEquivalent: ""
+            )
+            clearItem.isEnabled = noteCount > 0
+            menu.addItem(clearItem)
+
+            let keepItem = NSMenuItem(
+                title: "  Keep accumulating after copy",
+                action: #selector(toggleKeepAccumulating),
+                keyEquivalent: ""
+            )
+            keepItem.state = accumulation.keepActiveAfterRelease ? .on : .off
+            keepItem.toolTip = "By default, copying releases the buffer and turns accumulation off"
+            menu.addItem(keepItem)
+        }
+
+        menu.addItem(NSMenuItem.separator())
 
         // Record action
         menu.addItem(NSMenuItem(
@@ -306,23 +363,35 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
 
     private func handleFnTap(at timestamp: TimeInterval) {
+        // Count consecutive taps within the double-tap window, then act once the window
+        // closes. Deferring is required to tell double-tap (toggle recording) apart from
+        // triple-tap (toggle accumulation mode); the cost is ~fnDoubleTapInterval of added
+        // latency on the double-tap action.
         if let lastTap = fnLastTapTimestamp, timestamp - lastTap <= fnDoubleTapInterval {
-            fnLastTapTimestamp = nil
-            fnTapResetWorkItem?.cancel()
-            toggleRecording()
+            fnTapCount += 1
         } else {
-            fnLastTapTimestamp = timestamp
-
-            fnTapResetWorkItem?.cancel()
-            let resetItem = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
-                if self.fnLastTapTimestamp == timestamp {
-                    self.fnLastTapTimestamp = nil
-                }
-            }
-            fnTapResetWorkItem = resetItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + fnDoubleTapInterval, execute: resetItem)
+            fnTapCount = 1
         }
+        fnLastTapTimestamp = timestamp
+
+        fnTapDispatchWorkItem?.cancel()
+        let dispatchItem = DispatchWorkItem { [weak self] in
+            guard let self = self else { return }
+            let count = self.fnTapCount
+            self.fnTapCount = 0
+            self.fnLastTapTimestamp = nil
+
+            switch count {
+            case 2:
+                self.toggleRecording()
+            case 3:
+                self.toggleAccumulationMode()
+            default:
+                break  // single tap (or 4+): no-op
+            }
+        }
+        fnTapDispatchWorkItem = dispatchItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + fnDoubleTapInterval, execute: dispatchItem)
     }
 
     private func toggleRecording() {
@@ -359,6 +428,58 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
         Task { @MainActor in
             await coordinator?.retryRecording(id: recordingID)
+        }
+    }
+
+    // MARK: - Accumulation mode
+
+    /// Toggles accumulation mode. Shared by the Fn triple-tap gesture and the menu item.
+    @objc func toggleAccumulationMode() {
+        AccumulationManager.shared.toggleActive()
+        presentAccumulationToggleFeedback()
+    }
+
+    /// Releases the accumulated buffer: copies the joined text to the clipboard, retains
+    /// it as a single recent recording, then empties the buffer. By default this also
+    /// leaves accumulation mode; the "Keep accumulating after copy" menu item flips that.
+    @objc func copyAccumulatedBuffer() {
+        let text = AccumulationManager.shared.combinedText
+        guard !text.isEmpty else { return }
+
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+
+        // Retain the combined batch so it's recoverable from Recent Recordings.
+        RecentRecordingsManager.shared.addRecording(text: text, modeName: "Accumulated")
+
+        let keepActive = AccumulationManager.shared.keepActiveAfterRelease
+        AccumulationManager.shared.finishBatch(deactivate: !keepActive)
+
+        NotificationHelper.showNotification(
+            body: keepActive
+                ? "Accumulated notes copied — still accumulating"
+                : "Accumulated notes copied to clipboard"
+        )
+    }
+
+    @objc func clearAccumulatedBuffer() {
+        AccumulationManager.shared.clear()
+    }
+
+    @objc func toggleKeepAccumulating() {
+        AccumulationManager.shared.keepActiveAfterRelease.toggle()
+    }
+
+    /// Shows a brief HUD confirmation after the mode is toggled, unless the HUD is
+    /// disabled or a dictation is currently in flight (so we don't clobber its HUD).
+    private func presentAccumulationToggleFeedback() {
+        guard coordinator?.isRecording == false, coordinator?.isProcessing == false else { return }
+        let active = AccumulationManager.shared.isActive
+        let count = AccumulationManager.shared.entries.count
+        Task { @MainActor in
+            guard self.appState?.showFloatingHUD ?? true else { return }
+            self.floatingHUD?.setState(.accumulationToggled(active: active, count: count))
         }
     }
 
