@@ -446,7 +446,9 @@ public final class TranscriptionService {
         let url = URL(string: "\(baseURL)/chat/completions")!
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
-        request.timeoutInterval = timeout
+        // Match the transcription request's allowance: a 10s cap frequently timed out on
+        // longer refinements and silently fell back to raw text.
+        request.timeoutInterval = timeout * 2
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
