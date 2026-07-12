@@ -95,11 +95,19 @@ public class SnippetManager: ObservableObject, Codable {
 
         // 2. Contextual match: check if all words in the key appear in the spoken text
         // This allows "calendar link" to match "cal link" (both contain "link", and "cal" is in "calendar")
-        let normalizedWords = Set(normalized.components(separatedBy: .whitespaces))
+        // Empty tokens (e.g. from double spaces) are dropped so they can't spuriously match:
+        // an empty string is a substring of anything, which would make `allSatisfy` over-match.
+        let normalizedWords = Set(normalized.components(separatedBy: .whitespaces).filter { !$0.isEmpty })
+
+        // Nothing meaningful to match against.
+        guard !normalizedWords.isEmpty else { return nil }
 
         let contextualMatch = snippets.first { snippet in
             let keyLower = snippet.key.lowercased()
-            let keyWords = Set(keyLower.components(separatedBy: .whitespaces))
+            let keyWords = Set(keyLower.components(separatedBy: .whitespaces).filter { !$0.isEmpty })
+
+            // A key with no real words must not match arbitrary input.
+            guard !keyWords.isEmpty else { return false }
 
             // Check if all key words are found in spoken text (either exact or as substring)
             let allKeyWordsMatched = keyWords.allSatisfy { keyWord in
