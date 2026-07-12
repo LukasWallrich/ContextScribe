@@ -34,4 +34,21 @@ public struct DebugLog: Identifiable, Codable {
         guard let duration = duration else { return nil }
         return String(format: "%.2fs", duration)
     }
+
+    /// Redacts a potentially sensitive string for logging.
+    ///
+    /// Keeps only a short prefix plus a total-length indicator so full
+    /// clipboard contents, window titles, system prompts, and transcript/
+    /// refined-text bodies never land verbatim in debug logs.
+    /// - Parameters:
+    ///   - s: The string to redact.
+    ///   - limit: Maximum number of leading characters to retain (default 80).
+    /// - Returns: A string like `"[1243 chars] first 80: …"`.
+    public static func redactedPreview(_ s: String, limit: Int = 80) -> String {
+        let count = s.count
+        if count <= limit {
+            return "[\(count) chars] \(s)"
+        }
+        return "[\(count) chars] first \(limit): \(s.prefix(limit))…"
+    }
 }

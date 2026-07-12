@@ -174,8 +174,7 @@ public final class TranscriptionService {
         logHandler?(DebugLog(
             event: "Transcription Completed",
             details: [
-                "text_length": "\(result.text.count) chars",
-                "text_preview": String(result.text.prefix(100))
+                "text": DebugLog.redactedPreview(result.text)
             ],
             duration: duration
         ))
@@ -375,8 +374,7 @@ public final class TranscriptionService {
         logHandler?(DebugLog(
             event: "Single-Pass Processing Completed",
             details: [
-                "text_length": "\(finalText.count) chars",
-                "text_preview": String(finalText.prefix(120))
+                "text": DebugLog.redactedPreview(finalText)
             ],
             duration: duration
         ))
@@ -425,15 +423,14 @@ public final class TranscriptionService {
                 "model": model,
                 "profile": context.profile.displayName,
                 "language": language,
-                "raw_text_length": "\(rawText.count) chars",
-                "raw_text_preview": String(rawText.prefix(100)),
-                "context_json": contextJSON
+                "raw_text": DebugLog.redactedPreview(rawText),
+                "context_json": DebugLog.redactedPreview(contextJSON)
             ]
         ))
 
         logHandler?(DebugLog(
             event: "System Prompt",
-            details: ["prompt": systemPrompt]
+            details: ["prompt": DebugLog.redactedPreview(systemPrompt)]
         ))
 
         // Get API key
@@ -524,8 +521,7 @@ public final class TranscriptionService {
             logHandler?(DebugLog(
                 event: "Refinement Completed",
                 details: [
-                    "refined_text_length": "\(finalText.count) chars",
-                    "refined_text": finalText
+                    "refined_text": DebugLog.redactedPreview(finalText)
                 ],
                 duration: duration
             ))

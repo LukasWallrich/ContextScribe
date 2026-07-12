@@ -507,7 +507,7 @@ public final class DictationCoordinator: ObservableObject {
                 details: [
                     "app": context.appName ?? "Unknown",
                     "bundle_id": context.bundleID ?? "Unknown",
-                    "window_title": context.windowTitle ?? "None",
+                    "window_title": context.windowTitle.map { DebugLog.redactedPreview($0) } ?? "None",
                     "profile": context.profile.displayName,
                     "clipboard_length": "\(context.clipboardText?.count ?? 0) chars"
                 ]
@@ -670,7 +670,7 @@ public final class DictationCoordinator: ObservableObject {
 
             logHandler?(DebugLog(
                 event: "Text Ready for Injection",
-                details: ["text": refinedText]
+                details: ["text": DebugLog.redactedPreview(refinedText)]
             ))
 
             // Deliver text: accumulate into the buffer when accumulation mode is active,
