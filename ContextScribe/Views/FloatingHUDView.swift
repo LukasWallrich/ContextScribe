@@ -74,6 +74,11 @@ public class FloatingHUDWindow: NSWindow {
     private let viewModel = HUDViewModel()
     private var hostingView: NSHostingView<HUDContentView>?
     private var isPositionFixed = false
+
+    // Bumped on every setState. A delayed auto-hide captures the value current when it was
+    // scheduled and only fires if it still matches, so a newer state (e.g. a fresh recording)
+    // can't be clobbered by a stale auto-hide from a previous state.
+    private var stateGeneration = 0
     private let offsetFromCursor: CGFloat
     private let cursorPositionService: CursorPositionService
     public var onModeSelected: ((String) -> Void)? {
@@ -146,6 +151,8 @@ public class FloatingHUDWindow: NSWindow {
     /// Updates the HUD state and shows/hides accordingly
     /// - Parameter state: New HUD state
     public func setState(_ state: HUDState) {
+        stateGeneration &+= 1
+        let generation = stateGeneration
         let previousState = viewModel.state
 
         // Fresh waveform for each recording session (including pre-buffer)
@@ -172,28 +179,34 @@ public class FloatingHUDWindow: NSWindow {
             isPositionFixed = false // Reset when hidden
         }
 
-        // Auto-hide success/error states after delay
+        // Auto-hide success/error states after delay. Each closure only hides if no newer
+        // setState has run since it was scheduled (see `stateGeneration`).
         if case .success = state {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                self?.setState(.hidden)
+                guard let self = self, self.stateGeneration == generation else { return }
+                self.setState(.hidden)
             }
         } else if case .successWithWarning = state {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                self?.setState(.hidden)
+                guard let self = self, self.stateGeneration == generation else { return }
+                self.setState(.hidden)
             }
         } else if case .addedToBuffer = state {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-                self?.setState(.hidden)
+                guard let self = self, self.stateGeneration == generation else { return }
+                self.setState(.hidden)
             }
         } else if case .accumulationToggled = state {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                self?.setState(.hidden)
+                guard let self = self, self.stateGeneration == generation else { return }
+                self.setState(.hidden)
             }
         } else if case .error = state {
             // Longer timeout when retry is available to give users time to click
             let errorTimeout: TimeInterval = (onRetryRequested != nil) ? 5.0 : 2.0
             DispatchQueue.main.asyncAfter(deadline: .now() + errorTimeout) { [weak self] in
-                self?.setState(.hidden)
+                guard let self = self, self.stateGeneration == generation else { return }
+                self.setState(.hidden)
             }
         }
     }
