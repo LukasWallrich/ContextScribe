@@ -450,12 +450,15 @@ public final class TranscriptionService {
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        // Create request body - handle both max_tokens and max_completion_tokens
-        // Reasoning models (gpt-5-*) need more tokens to account for reasoning + output
-        // Estimate: ~1000 base for reasoning + roughly 1 token per 3 chars of input
+        // Create request body - handle both max_tokens and max_completion_tokens.
+        // Size the cap from the input for ALL models: refined output can't meaningfully
+        // exceed the input plus headroom, and a fixed small cap (e.g. 500) truncated long
+        // dictations mid-sentence for non-reasoning models. Reasoning models (gpt-5-*)
+        // additionally need headroom for hidden reasoning tokens.
+        // Estimate: ~1000 base + roughly 1 token per 3 chars of input.
         let isReasoningModel = model.contains("gpt-5")
         let estimatedInputTokens = (systemPrompt.count + rawText.count) / 3
-        let reasoningModelTokens = 1000 + estimatedInputTokens
+        let tokenLimit = 1000 + estimatedInputTokens
 
         let requestBody = ChatCompletionRequest(
             model: model,
@@ -463,8 +466,8 @@ public final class TranscriptionService {
                 ChatMessage(role: "system", content: systemPrompt),
                 ChatMessage(role: "user", content: rawText)
             ],
-            maxTokens: isReasoningModel ? nil : 500,
-            maxCompletionTokens: isReasoningModel ? reasoningModelTokens : nil,
+            maxTokens: isReasoningModel ? nil : tokenLimit,
+            maxCompletionTokens: isReasoningModel ? tokenLimit : nil,
             reasoningEffort: isReasoningModel ? "low" : nil
         )
 
