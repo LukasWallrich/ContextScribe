@@ -223,14 +223,21 @@ public final class AudioEngineService: NSObject {
             ))
 
             // Wait for first buffer (with timeout)
+            lock.lock()
             firstBufferWaiter = DispatchSemaphore(value: 0)
+            lock.unlock()
 
             // Monitor engine health
             monitorEngineHealth()
         }
 
-        // Wait for first buffer outside engineQueue to avoid deadlock
-        if let waiter = firstBufferWaiter {
+        // Wait for first buffer outside engineQueue to avoid deadlock.
+        // Read the waiter under the lock, but never hold the lock across the
+        // blocking wait — handleTapBuffer needs the lock to signal it.
+        lock.lock()
+        let waiter = firstBufferWaiter
+        lock.unlock()
+        if let waiter {
             let timeout = DispatchTime.now() + .seconds(2)
             if waiter.wait(timeout: timeout) == .timedOut {
                 logHandler?(DebugLog(
@@ -238,7 +245,9 @@ public final class AudioEngineService: NSObject {
                     details: ["message": "No audio buffer received within 2 seconds"]
                 ))
             }
+            lock.lock()
             firstBufferWaiter = nil
+            lock.unlock()
         }
     }
 
@@ -328,7 +337,9 @@ public final class AudioEngineService: NSObject {
 
     /// Gets current audio level in dB
     public func getCurrentAudioLevel() -> Float? {
+        lock.lock()
         let level = currentAudioLevel
+        lock.unlock()
         return level > -120 ? level : nil
     }
 
@@ -756,28 +767,10 @@ public final class AudioEngineService: NSObject {
     }
 
     private func handleTapBuffer(_ buffer: AVAudioPCMBuffer) {
-        var writer: AudioFileWriter?
-        var copiedBuffer: AVAudioPCMBuffer?
-
-        lock.lock()
-
-        bufferCount += 1
-
-        if !hasReceivedAudioBuffer {
-            hasReceivedAudioBuffer = true
-            firstBufferWaiter?.signal()
-            firstBufferWaiter = nil
-            logHandler?(DebugLog(
-                event: "Audio Engine First Buffer Received",
-                details: [
-                    "frame_length": "\(buffer.frameLength)",
-                    "format_sample_rate": "\(buffer.format.sampleRate)",
-                    "channels": "\(buffer.format.channelCount)"
-                ]
-            ))
-        }
-
-        // Calculate RMS level (float preferred; fall back to int16)
+        // Compute the RMS level BEFORE taking the lock. This is the heavy work
+        // in this real-time audio callback and must not be done while holding
+        // the shared lock. `computedLevel` is nil when no channel data is present.
+        var computedLevel: Float?
         if buffer.frameLength > 0 {
             if let channelData = buffer.floatChannelData {
                 var sumSquares: Float = 0
@@ -787,7 +780,7 @@ public final class AudioEngineService: NSObject {
                     sumSquares += sample * sample
                 }
                 let rms = sqrt(sumSquares / Float(count))
-                currentAudioLevel = 20 * log10(max(rms, 0.00001))
+                computedLevel = 20 * log10(max(rms, 0.00001))
             } else if let int16Data = buffer.int16ChannelData {
                 var sumSquares: Float = 0
                 let count = min(Int(buffer.frameLength), 512)
@@ -796,31 +789,65 @@ public final class AudioEngineService: NSObject {
                     sumSquares += sample * sample
                 }
                 let rms = sqrt(sumSquares / Float(count))
-                currentAudioLevel = 20 * log10(max(rms, 0.00001))
+                computedLevel = 20 * log10(max(rms, 0.00001))
+            }
+        }
+
+        var writer: AudioFileWriter?
+        var waiterToSignal: DispatchSemaphore?
+        var firstBufferLog: DebugLog?
+        var levelSampleLog: DebugLog?
+
+        // Under the lock: only grab/update shared state.
+        lock.lock()
+
+        bufferCount += 1
+
+        if !hasReceivedAudioBuffer {
+            hasReceivedAudioBuffer = true
+            waiterToSignal = firstBufferWaiter
+            firstBufferWaiter = nil
+            firstBufferLog = DebugLog(
+                event: "Audio Engine First Buffer Received",
+                details: [
+                    "frame_length": "\(buffer.frameLength)",
+                    "format_sample_rate": "\(buffer.format.sampleRate)",
+                    "channels": "\(buffer.format.channelCount)"
+                ]
+            )
+        }
+
+        if buffer.frameLength > 0 {
+            if let computedLevel {
+                currentAudioLevel = computedLevel
             }
 
             maxObservedLevel = max(maxObservedLevel, currentAudioLevel)
 
             if !hasLoggedAudioLevel {
                 hasLoggedAudioLevel = true
-                logHandler?(DebugLog(
+                levelSampleLog = DebugLog(
                     event: "Audio Engine Level Sample",
                     details: [
                         "level_db": String(format: "%.1f", currentAudioLevel),
                         "frame_length": "\(buffer.frameLength)"
                     ]
-                ))
+                )
             }
         }
 
         if isRecording, let activeWriter = audioFileWriter {
             writer = activeWriter
-            copiedBuffer = copyPCMBuffer(buffer)
         }
 
         lock.unlock()
 
-        guard let writer, let copiedBuffer else { return }
+        // Signal the pre-buffer waiter and emit logs OUTSIDE the lock.
+        waiterToSignal?.signal()
+        if let firstBufferLog { logHandler?(firstBufferLog) }
+        if let levelSampleLog { logHandler?(levelSampleLog) }
+
+        guard let writer, let copiedBuffer = copyPCMBuffer(buffer) else { return }
 
         processingQueue.async { [weak self] in
             self?.convertAndWrite(copiedBuffer, to: writer)

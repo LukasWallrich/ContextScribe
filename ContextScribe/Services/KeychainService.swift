@@ -197,7 +197,7 @@ public final class KeychainService {
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: Self.consolidatedAccount,
             kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         ]
 
         let addStatus = SecItemAdd(addQuery as CFDictionary, nil)

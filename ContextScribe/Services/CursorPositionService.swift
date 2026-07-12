@@ -154,15 +154,20 @@ public final class CursorPositionService {
 
     /// Convert text bounds to cursor position
     ///
-    /// The cursor appears at the bottom-left corner of the text selection bounds.
-    /// In macOS screen coordinates, the origin is at the bottom-left of the screen,
-    /// with Y increasing upward.
+    /// The Accessibility API reports bounds in a top-left screen origin (y grows
+    /// downward). Callers of this service (HUD positioning via `setFrameOrigin`)
+    /// and the on-screen validity check both work in Cocoa coordinates, whose
+    /// origin is at the bottom-left of the primary screen with y increasing
+    /// upward. Convert here at the boundary so both operate in the same space.
     ///
-    /// - Parameter bounds: Text selection bounds
-    /// - Returns: Bottom-left corner of bounds (where cursor appears)
+    /// - Parameter bounds: Text selection bounds in AX (top-left origin) coordinates
+    /// - Returns: Cursor position in Cocoa (bottom-left origin) screen coordinates
     private func convertBoundsToCursorPosition(_ bounds: CGRect) -> CGPoint {
-        // Cursor is at bottom-left of the selection bounds
-        return CGPoint(x: bounds.minX, y: bounds.minY)
+        // Flip y using the primary screen height. The primary screen is the one
+        // at index 0 (it defines the origin of the global coordinate space).
+        let primaryScreenHeight = NSScreen.screens.first?.frame.height ?? 0
+        let cocoaY = primaryScreenHeight - bounds.minY
+        return CGPoint(x: bounds.minX, y: cocoaY)
     }
 
     /// Validate that cursor position is reasonable
