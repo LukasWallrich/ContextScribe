@@ -462,7 +462,12 @@ public final class DictationCoordinator: ObservableObject {
             } else {
                 // Save audio for retry on failure
                 let savedPath = saveAudioForRetry(from: audioURL)
-                audioEngineService.deleteRecording(at: audioURL)
+                // Only delete the source when it isn't the file being preserved for retry.
+                // On a repeated retry the source already lives in FailedRecordings, so
+                // saveAudioForRetry returns that same path and we must not delete it.
+                if savedPath != audioURL.path {
+                    audioEngineService.deleteRecording(at: audioURL)
+                }
                 let modeName = modeOverride?.name ?? currentModeName
                 RecentRecordingsManager.shared.addRecording(
                     text: "[Transcription failed]",
@@ -1075,6 +1080,14 @@ public final class DictationCoordinator: ObservableObject {
         do {
             try FileManager.default.createDirectory(at: failedDir, withIntermediateDirectories: true)
             let destination = failedDir.appendingPathComponent(sourceURL.lastPathComponent)
+
+            // When retrying a previously failed recording, the source is already the saved
+            // copy inside FailedRecordings. Copying onto itself throws "file exists", so keep
+            // the file in place and return its path instead of destroying it.
+            if sourceURL.standardizedFileURL == destination.standardizedFileURL {
+                return sourceURL.path
+            }
+
             try FileManager.default.copyItem(at: sourceURL, to: destination)
 
             logHandler?(DebugLog(
