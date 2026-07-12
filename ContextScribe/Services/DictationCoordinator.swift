@@ -57,8 +57,15 @@ public final class DictationCoordinator: ObservableObject {
     private var currentRecordingURL: URL?
     private var currentPartialText: String?
     private var isPartialProcessing = false
-    // Tracks whether the current session was explicitly cancelled by the user
-    private var wasCancelled = false
+    // Tracks whether the current session was explicitly cancelled by the user.
+    // Read on the background processing thread and written from the main thread
+    // (cancelRecording), so it is guarded by a lock to make the signal race-free.
+    private let cancellationLock = NSLock()
+    private var _wasCancelled = false
+    private var wasCancelled: Bool {
+        get { cancellationLock.lock(); defer { cancellationLock.unlock() }; return _wasCancelled }
+        set { cancellationLock.lock(); _wasCancelled = newValue; cancellationLock.unlock() }
+    }
     /// URL of the last failed recording's saved audio file, for HUD retry button
     public private(set) var lastFailedAudioURL: URL?
 
@@ -353,8 +360,10 @@ public final class DictationCoordinator: ObservableObject {
         // Get duration before stopping
         let duration = Int(audioEngineService.getRecordingDuration())
 
-        // Stop recording with async completion
+        // Stop recording with async completion. The completion runs on the audio engine's
+        // background queue, so hop to the main thread before touching published/UI state.
         audioEngineService.stopRecording { [weak self] result in
+            DispatchQueue.main.async {
             switch result {
             case .success(let audioURL):
                 self?.currentRecordingURL = audioURL
@@ -404,6 +413,7 @@ public final class DictationCoordinator: ObservableObject {
                 self?.logHandler?(DebugLog(event: "Recording Save Failed", details: ["error": error.localizedDescription]))
                 self?.onHUDStateChange?(.error(message: "Save failed"))
             }
+            }
         }
     }
 
@@ -439,12 +449,12 @@ public final class DictationCoordinator: ObservableObject {
 
     private func processRecording(audioURL: URL) async {
         let startTime = Date()
-        isProcessing = true
+        await MainActor.run { isProcessing = true }
         var processingSucceeded = false
         // If user cancelled before processing started, abort now
         if wasCancelled {
             logHandler?(DebugLog(event: "Processing Aborted", details: ["reason": "wasCancelled at start"]))
-            isProcessing = false
+            await MainActor.run { isProcessing = false }
             return
         }
 
@@ -455,9 +465,8 @@ public final class DictationCoordinator: ObservableObject {
         persistRecordingToDownloads(from: audioURL)
 
         defer {
-            isProcessing = false
             if processingSucceeded || wasCancelled {
-                // Clean up audio file on success or cancellation
+                // Clean up audio file on success or cancellation (file I/O stays off-main).
                 audioEngineService.deleteRecording(at: audioURL)
             } else {
                 // Save audio for retry on failure
@@ -469,15 +478,20 @@ public final class DictationCoordinator: ObservableObject {
                     audioEngineService.deleteRecording(at: audioURL)
                 }
                 let modeName = modeOverride?.name ?? currentModeName
-                RecentRecordingsManager.shared.addRecording(
-                    text: "[Transcription failed]",
-                    modeName: modeName,
-                    audioFilePath: savedPath
-                )
-                if let path = savedPath {
-                    lastFailedAudioURL = URL(fileURLWithPath: path)
+                // Manager mutation + published state must happen on the main thread.
+                DispatchQueue.main.async { [weak self] in
+                    RecentRecordingsManager.shared.addRecording(
+                        text: "[Transcription failed]",
+                        modeName: modeName,
+                        audioFilePath: savedPath
+                    )
+                    if let path = savedPath {
+                        self?.lastFailedAudioURL = URL(fileURLWithPath: path)
+                    }
                 }
             }
+            // Reset published UI state on the main thread (ordered after any addRecording above).
+            DispatchQueue.main.async { [weak self] in self?.isProcessing = false }
         }
 
         do {
@@ -486,7 +500,7 @@ public final class DictationCoordinator: ObservableObject {
             let context = contextManager.gatherContext(enabled: contextEnabled, clipboardAge: clipboardAge)
 
             // Check if cancelled during context gathering
-            guard isProcessing else { return }
+            guard !wasCancelled else { return }
 
             logHandler?(DebugLog(
                 event: "Context Gathered",
@@ -574,7 +588,7 @@ public final class DictationCoordinator: ObservableObject {
                     transcriptionService.baseURL = savedURL
                 }
 
-                guard isProcessing else { return (rawText, false) }
+                guard !wasCancelled else { return (rawText, false) }
 
                 onHUDStateChange?(.refining)
                 do {
@@ -653,12 +667,14 @@ public final class DictationCoordinator: ObservableObject {
             }
 
             // Check if cancelled during refinement
-            guard isProcessing else { return }
+            guard !wasCancelled else { return }
 
-            // Update stats
+            // Update stats (published — confine to main)
             let wordCount = refinedText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-            wordsProcessed += wordCount
-            requestCount += 1
+            await MainActor.run {
+                wordsProcessed += wordCount
+                requestCount += 1
+            }
 
             logHandler?(DebugLog(
                 event: "Text Ready for Injection",
@@ -667,8 +683,9 @@ public final class DictationCoordinator: ObservableObject {
 
             // Deliver text: accumulate into the buffer when accumulation mode is active,
             // otherwise paste immediately and cache as a recent recording.
+            // Injection + AccumulationManager/RecentRecordingsManager mutation run on main.
             let modeName = modeOverride?.name ?? currentModeName
-            let accumulated = try deliverRefinedText(refinedText, context: context, modeName: modeName)
+            let accumulated = try await deliverRefinedText(refinedText, context: context, modeName: modeName)
 
             let totalDuration = Date().timeIntervalSince(startTime)
 
@@ -687,7 +704,7 @@ public final class DictationCoordinator: ObservableObject {
             } else {
                 onHUDStateChange?(.success)
             }
-            lastError = nil
+            await MainActor.run { lastError = nil }
 
         } catch {
             // Attempt fallback to alternative provider before giving up
@@ -732,14 +749,16 @@ public final class DictationCoordinator: ObservableObject {
 
                     transcriptionService.baseURL = savedURL
 
-                    guard isProcessing else { return }
+                    guard !wasCancelled else { return }
 
                     let wordCount = fbText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-                    wordsProcessed += wordCount
-                    requestCount += 1
+                    await MainActor.run {
+                        wordsProcessed += wordCount
+                        requestCount += 1
+                    }
 
                     let modeName = modeOverride?.name ?? currentModeName
-                    let accumulated = try deliverRefinedText(fbText, context: fbContext, modeName: modeName)
+                    let accumulated = try await deliverRefinedText(fbText, context: fbContext, modeName: modeName)
 
                     let totalDuration = Date().timeIntervalSince(startTime)
                     logHandler?(DebugLog(
@@ -754,7 +773,7 @@ public final class DictationCoordinator: ObservableObject {
                     } else {
                         onHUDStateChange?(.successWithWarning(message: "Used fallback provider"))
                     }
-                    lastError = nil
+                    await MainActor.run { lastError = nil }
                     return
                 } catch {
                     transcriptionService.baseURL = savedURL
@@ -766,7 +785,7 @@ public final class DictationCoordinator: ObservableObject {
                 }
             }
 
-            lastError = error.localizedDescription
+            await MainActor.run { lastError = error.localizedDescription }
             logHandler?(DebugLog(
                 event: "Processing Failed",
                 details: ["error": error.localizedDescription]
@@ -779,13 +798,16 @@ public final class DictationCoordinator: ObservableObject {
     /// mode is active, otherwise immediate injection plus a recent-recordings entry.
     /// - Returns: `true` if the text was accumulated (caller shows the buffer HUD state).
     @discardableResult
-    private func deliverRefinedText(_ text: String, context: ContextData, modeName: String) throws -> Bool {
-        if AccumulationManager.shared.isActive {
-            AccumulationManager.shared.append(text)
+    private func deliverRefinedText(_ text: String, context: ContextData, modeName: String) async throws -> Bool {
+        // AccumulationManager / RecentRecordingsManager mutate state read by the menu on the
+        // main thread, so their entry points are called on main. Injection (clipboard paste)
+        // keeps running off the main thread, as before, to avoid blocking the UI on its delays.
+        if await MainActor.run(body: { AccumulationManager.shared.isActive }) {
+            await MainActor.run { AccumulationManager.shared.append(text) }
             return true
         }
         try injectionService.injectText(text, context: context)
-        RecentRecordingsManager.shared.addRecording(text: text, modeName: modeName)
+        await MainActor.run { RecentRecordingsManager.shared.addRecording(text: text, modeName: modeName) }
         return false
     }
 
@@ -1005,12 +1027,12 @@ public final class DictationCoordinator: ObservableObject {
         }
         guard FileManager.default.fileExists(atPath: audioURL.path) else {
             logHandler?(DebugLog(event: "Retry Failed", details: ["error": "Audio file no longer exists"]))
-            lastFailedAudioURL = nil
+            await MainActor.run { lastFailedAudioURL = nil }
             return
         }
 
         logHandler?(DebugLog(event: "Retry Started", details: ["file": audioURL.lastPathComponent]))
-        lastFailedAudioURL = nil
+        await MainActor.run { lastFailedAudioURL = nil }
         await processRecording(audioURL: audioURL)
     }
 
@@ -1025,13 +1047,13 @@ public final class DictationCoordinator: ObservableObject {
         let audioURL = URL(fileURLWithPath: audioPath)
         guard FileManager.default.fileExists(atPath: audioURL.path) else {
             logHandler?(DebugLog(event: "Retry Failed", details: ["error": "Audio file no longer exists"]))
-            RecentRecordingsManager.shared.removeRecording(id)
+            await MainActor.run { RecentRecordingsManager.shared.removeRecording(id) }
             return
         }
 
         logHandler?(DebugLog(event: "Retry Started", details: ["file": audioURL.lastPathComponent]))
         // Remove the failed recording entry before retrying (processRecording will add new one on success/failure)
-        RecentRecordingsManager.shared.removeRecording(id)
+        await MainActor.run { RecentRecordingsManager.shared.removeRecording(id) }
         await processRecording(audioURL: audioURL)
     }
 
