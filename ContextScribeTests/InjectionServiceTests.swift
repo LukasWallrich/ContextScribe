@@ -152,6 +152,61 @@ final class InjectionServiceTests: XCTestCase {
         waitForClipboardRestore()
     }
 
+    // MARK: - Clipboard Preservation Tests
+
+    func testInjectPreservesNonTextClipboardContent() throws {
+        let pasteboard = NSPasteboard.general
+
+        // Put a non-plain-text representation on the clipboard (e.g. an image / custom type).
+        let customType = NSPasteboard.PasteboardType("com.contextscribe.test.binary")
+        let payload = Data([0x00, 0x01, 0x02, 0xFF, 0xFE])
+        let item = NSPasteboardItem()
+        item.setData(payload, forType: customType)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([item])
+
+        let context = ContextData(
+            clipboardText: nil,
+            windowTitle: "Test",
+            appName: "Test",
+            bundleID: "com.test",
+            profile: .standard
+        )
+
+        XCTAssertNoThrow(try service.injectText("Injected text", context: context))
+        waitForClipboardRestore()
+
+        // The original non-text content must survive the paste/restore cycle.
+        XCTAssertEqual(pasteboard.data(forType: customType), payload,
+                       "Non-text clipboard content should be preserved across injection")
+    }
+
+    func testSnapshotAndRestoreRoundTripsMultipleTypes() {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.contextscribe.test.roundtrip"))
+        defer { pasteboard.releaseGlobally() }
+
+        let item = NSPasteboardItem()
+        item.setString("plain", forType: .string)
+        item.setData(Data([0xDE, 0xAD, 0xBE, 0xEF]),
+                     forType: NSPasteboard.PasteboardType("com.contextscribe.test.blob"))
+        pasteboard.clearContents()
+        pasteboard.writeObjects([item])
+
+        let snapshot = InjectionService.snapshotPasteboard(pasteboard)
+
+        // Clobber the pasteboard, then restore from the snapshot.
+        pasteboard.clearContents()
+        pasteboard.setString("overwritten", forType: .string)
+
+        InjectionService.restorePasteboard(pasteboard, from: snapshot)
+
+        XCTAssertEqual(pasteboard.string(forType: .string), "plain")
+        XCTAssertEqual(
+            pasteboard.data(forType: NSPasteboard.PasteboardType("com.contextscribe.test.blob")),
+            Data([0xDE, 0xAD, 0xBE, 0xEF])
+        )
+    }
+
     // MARK: - Context Profile Tests
 
     func testInjectWithDifferentProfiles() {

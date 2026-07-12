@@ -45,9 +45,11 @@ public final class InjectionService {
     ///   - context: Context data
     /// - Throws: InjectionError if injection fails
     public func injectText(_ text: String, context: ContextData) throws {
-        // Backup current clipboard
+        // Backup the entire current clipboard (all items, all types), not just plain text.
+        // Items can't be re-written to a pasteboard once its content changes, so we deep-copy
+        // each item's types and data into fresh NSPasteboardItem instances now.
         let pasteboard = NSPasteboard.general
-        let originalClipboard = pasteboard.string(forType: .string)
+        let backup = Self.snapshotPasteboard(pasteboard)
 
         // Set clipboard to refined text
         pasteboard.clearContents()
@@ -67,13 +69,32 @@ public final class InjectionService {
         // Use a longer delay to ensure the paste operation completes
         usleep(pasteDelay + 100000) // Original delay + 100ms extra for paste completion
 
-        // Restore original clipboard
+        // Restore the original clipboard contents
         DispatchQueue.main.async {
-            pasteboard.clearContents()
-            if let original = originalClipboard {
-                pasteboard.setString(original, forType: .string)
-            }
+            Self.restorePasteboard(pasteboard, from: backup)
         }
+    }
+
+    /// Deep-copies every item on the pasteboard, preserving all representation types
+    /// (text, RTF, images, files, concealed/password-manager types, etc.).
+    static func snapshotPasteboard(_ pasteboard: NSPasteboard) -> [NSPasteboardItem] {
+        guard let items = pasteboard.pasteboardItems else { return [] }
+        return items.map { item in
+            let copy = NSPasteboardItem()
+            for type in item.types {
+                if let data = item.data(forType: type) {
+                    copy.setData(data, forType: type)
+                }
+            }
+            return copy
+        }
+    }
+
+    /// Restores a previously captured pasteboard snapshot, replacing current contents.
+    static func restorePasteboard(_ pasteboard: NSPasteboard, from items: [NSPasteboardItem]) {
+        pasteboard.clearContents()
+        guard !items.isEmpty else { return }
+        pasteboard.writeObjects(items)
     }
 
     // MARK: - Private Methods
