@@ -324,20 +324,35 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             fnPressTimestamp = event.timestamp
             fnRecordingStartedByHold = false
 
+            // Don't arm hold-to-record while a multi-tap gesture is in progress. A genuine
+            // hold-to-record always starts from idle; if the final tap of a double/triple-tap
+            // stays down slightly longer than fnTapMaxDuration, arming here would fire
+            // startRecording() and the key-up early-return would then skip handleFnTap,
+            // swallowing that tap. So while we're within the double-tap window of a prior tap,
+            // let the tap logic run instead of starting a hold recording.
+            let midTapSequence: Bool
+            if fnTapCount >= 1, let lastTap = fnLastTapTimestamp {
+                midTapSequence = event.timestamp - lastTap <= fnDoubleTapInterval
+            } else {
+                midTapSequence = false
+            }
+
             // Schedule hold-to-record start after tap window to allow double-tap detection
             fnHoldStartWorkItem?.cancel()
-            let workItem = DispatchWorkItem { [weak self] in
-                guard let self = self else { return }
-                guard self.fnKeyIsDown else { return }
-                guard self.coordinator?.isRecording == false else { return }
+            if !midTapSequence {
+                let workItem = DispatchWorkItem { [weak self] in
+                    guard let self = self else { return }
+                    guard self.fnKeyIsDown else { return }
+                    guard self.coordinator?.isRecording == false else { return }
 
-                self.fnRecordingStartedByHold = true
-                Task { @MainActor in
-                    await self.coordinator?.startRecording()
+                    self.fnRecordingStartedByHold = true
+                    Task { @MainActor in
+                        await self.coordinator?.startRecording()
+                    }
                 }
+                fnHoldStartWorkItem = workItem
+                DispatchQueue.main.asyncAfter(deadline: .now() + fnTapMaxDuration, execute: workItem)
             }
-            fnHoldStartWorkItem = workItem
-            DispatchQueue.main.asyncAfter(deadline: .now() + fnTapMaxDuration, execute: workItem)
 
         } else if !fnKeyPressed && fnKeyIsDown {
             // Key up
