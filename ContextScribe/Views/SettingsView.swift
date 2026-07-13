@@ -47,23 +47,22 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
-            // Sidebar
-            VStack(alignment: .leading, spacing: 12) {
-                // Navigation items
-                List(SettingsTab.allCases, selection: $selectedTab) { tab in
-                    Label {
-                        Text(tab.rawValue)
-                    } icon: {
-                        Image(systemName: tab.icon)
-                            .foregroundColor(tab.iconColor)
-                    }
-                    .tag(tab)
+        HStack(spacing: 0) {
+            // Sidebar — always visible; collapsing it is intentionally not offered.
+            List(SettingsTab.allCases, selection: $selectedTab) { tab in
+                Label {
+                    Text(tab.rawValue)
+                } icon: {
+                    Image(systemName: tab.icon)
+                        .foregroundColor(tab.iconColor)
                 }
-                .listStyle(.sidebar)
+                .tag(tab)
             }
-            .navigationSplitViewColumnWidth(220)
-        } detail: {
+            .listStyle(.sidebar)
+            .frame(width: 220)
+
+            Divider()
+
             // Detail view
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
