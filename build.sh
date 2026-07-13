@@ -4,9 +4,22 @@ set -e
 # Configuration
 APP_NAME="ContextScribe"
 BUNDLE_ID="com.contextscribe.app"
-VERSION="0.1.0"
 BUILD_CONFIG="release"
 ENTITLEMENTS_PATH="${APP_NAME}/${APP_NAME}.entitlements"
+
+# Version resolution (single source of truth for the shipped bundle):
+#   1. Explicit argument:  ./build.sh 0.2.0-alpha
+#   2. VERSION env var (set by release.sh)
+#   3. Latest git tag (v-prefix stripped)
+#   4. Fallback for a dirty/untagged checkout
+if [ -n "$1" ]; then
+    VERSION="$1"
+elif [ -z "${VERSION:-}" ]; then
+    VERSION="$(git describe --tags --abbrev=0 2>/dev/null | sed 's/^v//')"
+    VERSION="${VERSION:-0.0.0-dev}"
+fi
+# Monotonic build number from commit count so rebuilds of the same version differ.
+BUILD_NUMBER="$(git rev-list --count HEAD 2>/dev/null || echo 1)"
 
 # Signing identity resolution:
 #   1. Explicit CODESIGN_IDENTITY env var wins
@@ -27,7 +40,7 @@ else
 fi
 
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-echo "  Building ${APP_NAME} v${VERSION}"
+echo "  Building ${APP_NAME} v${VERSION} (build ${BUILD_NUMBER})"
 echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 
 # Step 1: Build with Swift Package Manager
@@ -47,9 +60,11 @@ echo "\n[3/6] Copying executable..."
 cp ".build/${BUILD_CONFIG}/${APP_NAME}" "${BUNDLE_PATH}/Contents/MacOS/"
 chmod +x "${BUNDLE_PATH}/Contents/MacOS/${APP_NAME}"
 
-# Step 4: Copy Info.plist
+# Step 4: Copy Info.plist and stamp the resolved version into it
 echo "\n[4/6] Copying Info.plist..."
 cp "${APP_NAME}/Info.plist" "${BUNDLE_PATH}/Contents/"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${VERSION}" "${BUNDLE_PATH}/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${BUILD_NUMBER}" "${BUNDLE_PATH}/Contents/Info.plist"
 
 # Step 5: Copy resources (icon, etc.)
 echo "\n[5/6] Copying resources..."

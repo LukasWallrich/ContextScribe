@@ -15,9 +15,9 @@ ZIP_NAME="${APP_NAME}-${VERSION}.zip"
 
 echo "Preparing release ${TAG}..."
 
-# Build
+# Build (pass the release version so the bundle's embedded version matches the tag)
 echo "[1/3] Building..."
-./build.sh
+./build.sh "${VERSION}"
 
 # Package
 echo "[2/3] Creating ${ZIP_NAME}..."

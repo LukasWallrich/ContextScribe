@@ -184,11 +184,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
     }
 
+    /// App version for display, read at runtime from the bundle so it always matches
+    /// the shipped build (stamped by build.sh) rather than a hardcoded string.
+    /// Example: "ContextScribe 0.2.0-alpha (24)".
+    static var versionDisplayString: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "dev"
+        let build = info?["CFBundleVersion"] as? String
+        if let build, !build.isEmpty, build != short {
+            return "ContextScribe \(short) (\(build))"
+        }
+        return "ContextScribe \(short)"
+    }
+
     private func setupMenu() {
         let menu = NSMenu()
 
-        // Status indicator
-        let statusItem = NSMenuItem(title: "ContextScribe", action: nil, keyEquivalent: "")
+        // Status indicator / version
+        let statusItem = NSMenuItem(title: Self.versionDisplayString, action: nil, keyEquivalent: "")
         statusItem.isEnabled = false
         menu.addItem(statusItem)
 
