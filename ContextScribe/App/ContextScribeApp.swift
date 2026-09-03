@@ -604,6 +604,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.vocabularyManager = state.vocabularyManager
         coordinator.snippetManager = state.snippetManager
         coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
+        coordinator.refinementEngine = state.refinementEngine
         coordinator.selectedInputDeviceID = state.selectedInputDeviceID
         coordinator.logHandler = { [weak state] log in
             state?.addDebugLog(log)
@@ -686,6 +687,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 self.coordinator?.clipboardMaxAge = state.clipboardMaxAge
                 self.coordinator?.allowedContextSources = state.allowedContextSources
                 self.coordinator?.saveRecordingsToDownloads = state.saveRecordingsToDownloads
+                self.coordinator?.refinementEngine = state.refinementEngine
                 self.coordinator?.selectedInputDeviceID = state.selectedInputDeviceID
             }
         }.store(in: &cancellables)
@@ -742,6 +744,7 @@ class AppState: ObservableObject {
         }
     }
     @Published var saveRecordingsToDownloads = false
+    @Published var refinementEngine = AppConfig.StateDefaults.refinementEngine
     @Published var debugLogs: [DebugLog] = []
     @Published var audioInputDevices: [AudioInputDevice] = []
     @Published var selectedInputDeviceID: String?
@@ -831,6 +834,7 @@ class AppState: ObservableObject {
         showLiveTranscriptionPreview = defaults.bool(forKey: "showLiveTranscriptionPreview", default: AppConfig.StateDefaults.showLiveTranscriptionPreview)
         debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: AppConfig.StateDefaults.debuggingEnabled)
         saveRecordingsToDownloads = defaults.bool(forKey: "saveRecordingsToDownloads", default: AppConfig.StateDefaults.saveRecordingsToDownloads)
+        refinementEngine = defaults.string(forKey: "refinementEngine") ?? AppConfig.StateDefaults.refinementEngine
         launchAtLogin = defaults.bool(forKey: "launchAtLogin", default: AppConfig.StateDefaults.launchAtLogin)
 
         // Load stats
@@ -865,6 +869,7 @@ class AppState: ObservableObject {
         defaults.set(showLiveTranscriptionPreview, forKey: "showLiveTranscriptionPreview")
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")
         defaults.set(saveRecordingsToDownloads, forKey: "saveRecordingsToDownloads")
+        defaults.set(refinementEngine, forKey: "refinementEngine")
         defaults.set(launchAtLogin, forKey: "launchAtLogin")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")
         defaults.set(requestCount, forKey: "requestCount")

@@ -43,6 +43,7 @@ public final class DictationCoordinator: ObservableObject {
     private let contextManager: ContextManagerService
     private let localTranscription: LocalTranscriptionService
     private let refinementService: LocalRefinementService
+    private let cloudRefinement: CloudRefinementService
     private let injectionService: InjectionService
     private let permissionService: PermissionService
 
@@ -76,6 +77,9 @@ public final class DictationCoordinator: ObservableObject {
     public var language = "en"
     public var safetyTimeout: Double = 300.0
     public var showLiveTranscriptionPreview = true
+    /// "gemini", "openai", or "local"; cloud engines fall back to the on-device
+    /// model when no key is stored or the request fails.
+    public var refinementEngine = AppConfig.StateDefaults.refinementEngine
     public var modeManager: ModeManager?
     public var vocabularyManager: CustomVocabularyManager?
     public var snippetManager: SnippetManager?
@@ -115,6 +119,7 @@ public final class DictationCoordinator: ObservableObject {
         didSet {
             localTranscription.logHandler = logHandler
             refinementService.logHandler = logHandler
+            cloudRefinement.logHandler = logHandler
             audioEngineService.logHandler = logHandler
         }
     }
@@ -127,6 +132,7 @@ public final class DictationCoordinator: ObservableObject {
         self.contextManager = ContextManagerService()
         self.localTranscription = LocalTranscriptionService()
         self.refinementService = LocalRefinementService()
+        self.cloudRefinement = CloudRefinementService()
         self.injectionService = InjectionService()
         self.permissionService = PermissionService()
         self.contextManager.maxContextChars = maxClipboardLength
@@ -615,34 +621,62 @@ public final class DictationCoordinator: ObservableObject {
             guard !wasCancelled else { return }
             onHUDStateChange?(.refining)
             var refinementFailed = false
-            var refinedText: String
-            do {
-                refinedText = try await refinementService.refine(
-                    rawText: transcript,
-                    context: context,
-                    language: language,
-                    customFormattingRules: customFormattingRules,
-                    customVocabulary: customVocabulary,
-                    snippetExpansionRules: snippetRules
-                )
-            } catch {
-                // Fallback to raw text on refinement error
-                logHandler?(DebugLog(
-                    event: "Refinement Fallback",
-                    details: [
-                        "reason": "Error during refinement, returning raw text",
-                        "error": error.localizedDescription
-                    ]
-                ))
-                refinedText = transcript
-                refinementFailed = true
+            var refinedText: String?
+
+            // Cloud engine first when selected and a key is stored; any failure
+            // falls through to the on-device model, and its failure to raw text.
+            if let provider = CloudRefinementService.Provider(rawValue: refinementEngine),
+               cloudRefinement.hasAPIKey(for: provider) {
+                do {
+                    refinedText = try await cloudRefinement.refine(
+                        rawText: transcript,
+                        context: context,
+                        provider: provider,
+                        language: language,
+                        customFormattingRules: customFormattingRules,
+                        customVocabulary: customVocabulary,
+                        snippetExpansionRules: snippetRules
+                    )
+                } catch {
+                    logHandler?(DebugLog(
+                        event: "Cloud Refinement Fallback",
+                        details: [
+                            "reason": "Falling back to on-device refinement",
+                            "error": error.localizedDescription
+                        ]
+                    ))
+                }
             }
+
+            if refinedText == nil {
+                do {
+                    refinedText = try await refinementService.refine(
+                        rawText: transcript,
+                        context: context,
+                        language: language,
+                        customFormattingRules: customFormattingRules,
+                        customVocabulary: customVocabulary,
+                        snippetExpansionRules: snippetRules
+                    )
+                } catch {
+                    logHandler?(DebugLog(
+                        event: "Refinement Fallback",
+                        details: [
+                            "reason": "Error during refinement, returning raw text",
+                            "error": error.localizedDescription
+                        ]
+                    ))
+                    refinedText = transcript
+                    refinementFailed = true
+                }
+            }
+            let finalText = refinedText ?? transcript
 
             // Check if cancelled during refinement
             guard !wasCancelled else { return }
 
             // Update stats (published — confine to main)
-            let wordCount = refinedText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+            let wordCount = finalText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
             await MainActor.run {
                 wordsProcessed += wordCount
                 requestCount += 1
@@ -650,14 +684,14 @@ public final class DictationCoordinator: ObservableObject {
 
             logHandler?(DebugLog(
                 event: "Text Ready for Injection",
-                details: ["text": DebugLog.redactedPreview(refinedText)]
+                details: ["text": DebugLog.redactedPreview(finalText)]
             ))
 
             // Deliver text: accumulate into the buffer when accumulation mode is active,
             // otherwise paste immediately and cache as a recent recording.
             // Injection + AccumulationManager/RecentRecordingsManager mutation run on main.
             let modeName = modeOverride?.name ?? currentModeName
-            let accumulated = try await deliverRefinedText(refinedText, context: context, modeName: modeName)
+            let accumulated = try await deliverRefinedText(finalText, context: context, modeName: modeName)
 
             let totalDuration = Date().timeIntervalSince(startTime)
 

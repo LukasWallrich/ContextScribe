@@ -227,7 +227,7 @@ struct LocalModelsSettingsView: View {
                             .font(.headline)
                             .foregroundColor(.pink)
 
-                        Text("ContextScribe runs fully on your Mac. Dictation uses Apple's built-in speech model; refinement uses the on-device Apple Intelligence language model. No audio or text ever leaves this machine.")
+                        Text("Dictation always runs on your Mac via Apple's built-in speech model — audio never leaves this machine. Refinement of the transcribed text can run on-device (Apple Intelligence) or through a cloud model of your choice below.")
                             .font(.subheadline)
                             .foregroundColor(.pink.opacity(0.8))
                     }
@@ -238,10 +238,40 @@ struct LocalModelsSettingsView: View {
                 .cornerRadius(8)
             }
 
+            // Refinement engine choice
+            SettingRow(
+                title: "Refinement Engine",
+                subtitle: "Cloud engines send only the transcribed text (plus context) — never audio — and fall back to on-device when unavailable."
+            ) {
+                Picker("", selection: $appState.refinementEngine) {
+                    Text("Gemini (cloud)").tag("gemini")
+                    Text("OpenAI (cloud)").tag("openai")
+                    Text("On-device only").tag("local")
+                }
+                .labelsHidden()
+                .frame(width: 180)
+                .onChange(of: appState.refinementEngine) { _ in
+                    appState.saveSettings()
+                }
+            }
+
+            if appState.refinementEngine == "gemini" {
+                APIKeyRow(
+                    provider: .gemini,
+                    subtitle: "Model: \(CloudRefinementService.Provider.gemini.defaultModel)"
+                )
+            }
+            if appState.refinementEngine == "openai" {
+                APIKeyRow(
+                    provider: .openai,
+                    subtitle: "Model: \(CloudRefinementService.Provider.openai.defaultModel) (priority tier)"
+                )
+            }
+
             // Apple Intelligence (refinement)
             SettingRow(
-                title: "Apple Intelligence (Refinement)",
-                subtitle: "Cleans up and formats the raw transcription",
+                title: "Apple Intelligence (On-Device Refinement)",
+                subtitle: "Used when selected above, and as the fallback when a cloud engine fails",
                 statusText: appleIntelligenceStatusText,
                 statusColor: appleIntelligenceIssue == nil ? .green : .orange
             )
@@ -344,6 +374,67 @@ struct LocalModelsSettingsView: View {
         }
         isInstalling = false
         await refreshStatuses()
+    }
+}
+
+// MARK: - API Key Entry
+
+/// Keychain-backed API key entry for one cloud refinement provider.
+struct APIKeyRow: View {
+    let provider: CloudRefinementService.Provider
+    let subtitle: String
+
+    @State private var draftKey = ""
+    @State private var hasStoredKey = false
+    @State private var message: String?
+
+    private let keychain = KeychainService()
+
+    var body: some View {
+        SettingRow(
+            title: "\(provider.displayName) API Key",
+            subtitle: subtitle
+        ) {
+            HStack(spacing: 8) {
+                if hasStoredKey {
+                    Text("Stored")
+                        .font(.subheadline)
+                        .foregroundColor(.green)
+                    Button("Remove") {
+                        try? keychain.deleteAPIKey(forAccount: provider.keychainAccount)
+                        hasStoredKey = false
+                        message = nil
+                    }
+                    .buttonStyle(.bordered)
+                } else {
+                    SecureField("Paste key", text: $draftKey)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 220)
+                    Button("Save") {
+                        let key = draftKey.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !key.isEmpty else { return }
+                        do {
+                            try keychain.saveAPIKey(key, forAccount: provider.keychainAccount)
+                            draftKey = ""
+                            hasStoredKey = true
+                            message = nil
+                        } catch {
+                            message = error.localizedDescription
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(draftKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+        .onAppear {
+            hasStoredKey = (try? keychain.loadAPIKey(forAccount: provider.keychainAccount)) != nil
+        }
+        if let message {
+            Text(message)
+                .font(.caption)
+                .foregroundColor(.red)
+        }
     }
 }
 

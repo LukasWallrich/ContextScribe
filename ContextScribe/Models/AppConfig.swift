@@ -34,6 +34,23 @@ public struct AppConfig {
         public static let maxContextChars: Int = 5000
     }
 
+    // MARK: - Cloud Refinement
+    public struct CloudRefinement {
+        public static let geminiBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
+        public static let openAIBaseURL = "https://api.openai.com/v1"
+        public static let geminiDefaultModel = "gemini-3.1-flash-lite"
+        public static let openAIDefaultModel = "gpt-4.1-nano"
+        public static let requestTimeout: TimeInterval = 20.0
+    }
+
+    // MARK: - Security
+    public struct Security {
+        public static let keychainServiceName = "com.contextscribe.apikey"
+        public static let openAIKeychainAccountName = "openai-api-key"
+        public static let geminiKeychainAccountName = "gemini-api-key"
+        public static let keychainAccountName = openAIKeychainAccountName
+    }
+
     // MARK: - UI Settings
     public struct UI {
         public static let pasteDelay: UInt32 = 50_000  // 50ms in microseconds
@@ -176,6 +193,9 @@ internal static func defaultFormattingRules(for profileName: String) -> String {
         public static let debuggingEnabled: Bool = false
         public static let saveRecordingsToDownloads: Bool = false
         public static let maxRecentRecordings: Int = 3
+        /// Refinement engine: "gemini", "openai", or "local". Cloud engines fall
+        /// back to the on-device model when no API key is stored or a call fails.
+        public static let refinementEngine: String = "gemini"
     }
 
     // MARK: - Helper Methods
