@@ -41,7 +41,8 @@ public final class DictationCoordinator: ObservableObject {
     private let audioEngineService: AudioEngineService
     private let audioLevelMonitor: AudioLevelMonitor
     private let contextManager: ContextManagerService
-    private let transcriptionService: TranscriptionService
+    private let localTranscription: LocalTranscriptionService
+    private let refinementService: LocalRefinementService
     private let injectionService: InjectionService
     private let permissionService: PermissionService
 
@@ -49,14 +50,12 @@ public final class DictationCoordinator: ObservableObject {
 
     private var recordingTimer: Timer?
     private var levelMonitorTimer: Timer?
-    private var partialTranscriptionTimer: Timer?
     private var preBufferStatusLogTime: Date?
     private var noLevelLogTime: Date?
     private var preBufferStateLogTime: Date?
     private var levelTickLogTime: Date?
     private var currentRecordingURL: URL?
     private var currentPartialText: String?
-    private var isPartialProcessing = false
     // Tracks whether the current session was explicitly cancelled by the user.
     // Read on the background processing thread and written from the main thread
     // (cancelRecording), so it is guarded by a lock to make the signal race-free.
@@ -76,15 +75,6 @@ public final class DictationCoordinator: ObservableObject {
     public var contextEnabled = true
     public var language = "en"
     public var safetyTimeout: Double = 300.0
-    public var apiBaseURL = AppConfig.API.defaultBaseURL {
-        didSet {
-            transcriptionService.baseURL = apiBaseURL
-        }
-    }
-    public var transcriptionModel = AppConfig.API.transcriptionModel
-    public var refinementModel = AppConfig.API.refinementModel
-    public var operatorEnabled = true
-    public var useSinglePass = false
     public var showLiveTranscriptionPreview = true
     public var modeManager: ModeManager?
     public var vocabularyManager: CustomVocabularyManager?
@@ -96,8 +86,6 @@ public final class DictationCoordinator: ObservableObject {
         }
     }
     public var saveRecordingsToDownloads = false
-    public var useFallbackProvider = false
-    public var fallbackModel = ""
     public var clipboardMaxAge: TimeInterval = 600.0 {
         didSet {
             contextManager.clipboardMaxAge = clipboardMaxAge
@@ -125,7 +113,8 @@ public final class DictationCoordinator: ObservableObject {
     }
     public var logHandler: ((DebugLog) -> Void)? {
         didSet {
-            transcriptionService.logHandler = logHandler
+            localTranscription.logHandler = logHandler
+            refinementService.logHandler = logHandler
             audioEngineService.logHandler = logHandler
         }
     }
@@ -136,11 +125,35 @@ public final class DictationCoordinator: ObservableObject {
         self.audioEngineService = AudioEngineService()
         self.audioLevelMonitor = AudioLevelMonitor()
         self.contextManager = ContextManagerService()
-        self.transcriptionService = TranscriptionService()
+        self.localTranscription = LocalTranscriptionService()
+        self.refinementService = LocalRefinementService()
         self.injectionService = InjectionService()
         self.permissionService = PermissionService()
         self.contextManager.maxContextChars = maxClipboardLength
         self.contextManager.allowedSources = allowedContextSources
+
+        // Feed every converted recording buffer into the on-device transcriber
+        // (no-op whenever no speech session is active).
+        audioEngineService.onConvertedBuffer = { [weak self] buffer in
+            self?.localTranscription.feed(buffer)
+        }
+
+        // Live preview: the transcriber streams volatile results while recording.
+        localTranscription.onPartialText = { [weak self] text in
+            DispatchQueue.main.async {
+                guard let self,
+                      self.isRecording,
+                      self.showLiveTranscriptionPreview,
+                      !self.wasCancelled else { return }
+                self.currentPartialText = text
+                let availableModeNames = self.modeManager?.modes.map { $0.name } ?? []
+                self.onHUDStateChange?(.recording(
+                    profile: self.currentModeName,
+                    availableModes: availableModeNames,
+                    partialText: text
+                ))
+            }
+        }
 
         setupAudioLevelMonitor()
     }
@@ -172,9 +185,21 @@ public final class DictationCoordinator: ObservableObject {
 
     // MARK: - Public Methods
 
+    // Set synchronously at startRecording entry, before its first await. The
+    // permission checks suspend before isRecording becomes true, so isRecording
+    // alone cannot stop a second trigger (e.g. Fn hold firing alongside a tap)
+    // from starting a parallel flow whose failure path would tear down the
+    // healthy session. Both call sites run on the main actor, as must this flag.
+    private var isStartingRecording = false
+
     /// Starts recording audio
     public func startRecording() async {
-        guard !isRecording else { return }
+        guard !isRecording, !isStartingRecording else {
+            logHandler?(DebugLog(event: "Recording Start Ignored", details: ["reason": "already recording or starting"]))
+            return
+        }
+        isStartingRecording = true
+        defer { isStartingRecording = false }
 
         logHandler?(DebugLog(event: "Recording Start Requested", details: [:]))
 
@@ -202,44 +227,14 @@ public final class DictationCoordinator: ObservableObject {
             return
         }
 
-        // Check for API key presence before starting recording and notify user if missing
-        let keychain = KeychainService()
-        let route = singlePassRoutingState()
-        let providerNeedsSinglePass = route.providerNeedsSinglePass
-        let singlePassModelCapable = route.singlePassModelCapable
-        let shouldUseSinglePass = route.shouldUseSinglePass
-
-        if providerNeedsSinglePass && !singlePassModelCapable {
-            lastError = "Single-pass model required for this provider"
-            logHandler?(DebugLog(
-                event: "Recording Blocked",
-                details: ["error": "Provider requires single-pass model but current model is incompatible"]
-            ))
+        // Speech recognition permission is required for on-device dictation
+        guard await LocalTranscriptionService.requestAuthorization() else {
+            lastError = "Speech recognition permission required"
+            logHandler?(DebugLog(event: "Recording Blocked", details: ["error": "No speech recognition permission"]))
             NotificationHelper.showNotification(
-                body: "This API endpoint requires one-pass audio processing. Choose a compatible model in Settings → Account & API.",
-                userInfo: ["openSettings": true]
+                body: "Allow Speech Recognition access for ContextScribe (System Settings → Privacy & Security → Speech Recognition)."
             )
-            onHUDStateChange?(.error(message: "Choose one-pass model"))
-            return
-        }
-
-        let requiresGeminiKey = transcriptionService.requiredKeyAccountName(baseURL: apiBaseURL) == AppConfig.Security.geminiKeychainAccountName
-        let requiredAccount = requiresGeminiKey
-            ? AppConfig.Security.geminiKeychainAccountName
-            : AppConfig.Security.openAIKeychainAccountName
-        let hasRequiredKey = keychain.hasAPIKey(forAccount: requiredAccount)
-        let hasLegacyGeminiFallback = requiresGeminiKey &&
-            keychain.hasAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName)
-
-        if !hasRequiredKey && !hasLegacyGeminiFallback {
-            lastError = "API key required"
-            logHandler?(DebugLog(event: "Recording Blocked", details: ["error": "No API key in keychain"]))
-            let providerName = requiresGeminiKey ? "Gemini" : "OpenAI-compatible"
-            NotificationHelper.showNotification(
-                body: "Open Settings → Account & API to add your \(providerName) API key before recording.",
-                userInfo: ["openSettings": true]
-            )
-            onHUDStateChange?(.error(message: "Add API key"))
+            onHUDStateChange?(.error(message: "Speech permission needed"))
             return
         }
 
@@ -249,9 +244,18 @@ public final class DictationCoordinator: ObservableObject {
             isRecording = true
             lastError = nil
 
-            // Get context for profile detection
+            // Get context before starting the speech session: it feeds both
+            // profile detection and the contextual strings that bias recognition
+            // toward vocabulary and identifiers the speaker is likely to say.
             let clipboardAge = clipboardMonitor?.clipboardAge()
             let context = contextManager.gatherContext(enabled: contextEnabled, clipboardAge: clipboardAge)
+
+            // Start the on-device transcription session (audio arriving in the
+            // meantime is held in the service's pre-roll, so no words are lost).
+            try await localTranscription.startSession(
+                languageTag: language,
+                contextualStrings: transcriptionContextStrings(context: context)
+            )
 
             // Determine the mode name from ModeManager or fall back to profile
             var modeName = context.profile.displayName
@@ -304,12 +308,6 @@ public final class DictationCoordinator: ObservableObject {
             try audioEngineService.startRecording(outputURL: recordingURL)
             currentRecordingURL = recordingURL
             currentPartialText = nil
-            isPartialProcessing = false
-
-            // Start partial transcription only for two-step routing when preview is enabled.
-            if showLiveTranscriptionPreview && !shouldUseSinglePass {
-                startPartialTranscriptionTimer()
-            }
 
             // Update HUD to show recording in progress with mode name and available modes
             let availableModeNames = modeManager?.modes.map { $0.name } ?? []
@@ -319,15 +317,29 @@ public final class DictationCoordinator: ObservableObject {
             // Tear down cleanly so a mid-start failure doesn't leave the app stuck in the
             // "recording" state (which would block all future recordings via the guard above).
             audioEngineService.cancelRecording()  // discards any captured audio without processing
+            localTranscription.cancelSession()
             stopLevelMonitoring()
-            stopPartialTranscriptionTimer()
             audioLevelMonitor.stopMonitoring()
             currentRecordingURL = nil
             isRecording = false
 
             lastError = error.localizedDescription
             logHandler?(DebugLog(event: "Recording Failed", details: ["error": error.localizedDescription]))
-            onHUDStateChange?(.error(message: "Recording failed"))
+            onHUDStateChange?(.error(message: error.localizedDescription))
+
+            // A missing dictation model is recoverable: kick off the download now
+            // so the next attempt can succeed.
+            if case LocalTranscriptionService.TranscriptionError.assetNotInstalled = error {
+                let languageTag = language
+                let log = logHandler
+                Task {
+                    await LocalTranscriptionService.ensureModelInstalled(
+                        languageTag: languageTag,
+                        notify: { NotificationHelper.showNotification(body: $0) },
+                        log: log
+                    )
+                }
+            }
         }
     }
 
@@ -339,7 +351,6 @@ public final class DictationCoordinator: ObservableObject {
 
         // Stop timers
         stopLevelMonitoring()
-        stopPartialTranscriptionTimer()
         audioLevelMonitor.stopMonitoring()
 
         // Check if we were still in pre-buffering (voice never detected)
@@ -399,19 +410,25 @@ public final class DictationCoordinator: ObservableObject {
                         details: ["duration": "\(duration)s", "minimum": "\(minDuration)s"]
                     ))
                     self?.audioEngineService.deleteRecording(at: audioURL)
+                    Task { await self?.localTranscription.cancelSession() }
                     self?.onHUDStateChange?(.error(message: "Recording too short (minimum \(minDuration)s)"))
                     return
                 }
 
                 // Process recording
                 Task {
-                    await self?.processRecording(audioURL: audioURL)
+                    // All audio has been fed by now (the engine drains its processing
+                    // queue before reporting the finalized file), so finalize the
+                    // on-device session to get the full transcript.
+                    let rawText = await self?.localTranscription.finalizeSession()
+                    await self?.processRecording(rawText: rawText, audioURL: audioURL)
                 }
 
             case .failure(let error):
                 self?.lastError = error.localizedDescription
                 self?.logHandler?(DebugLog(event: "Recording Save Failed", details: ["error": error.localizedDescription]))
                 self?.onHUDStateChange?(.error(message: "Save failed"))
+                Task { await self?.localTranscription.cancelSession() }
             }
             }
         }
@@ -427,9 +444,9 @@ public final class DictationCoordinator: ObservableObject {
         if isRecording {
             isRecording = false
             stopLevelMonitoring()
-            stopPartialTranscriptionTimer()
             audioLevelMonitor.stopMonitoring()
             audioEngineService.cancelRecording()
+            localTranscription.cancelSession()
 
             // Remove any in-progress recording file if present
             if let url = currentRecordingURL {
@@ -447,7 +464,7 @@ public final class DictationCoordinator: ObservableObject {
 
     // MARK: - Private Methods
 
-    private func processRecording(audioURL: URL) async {
+    private func processRecording(rawText: String?, audioURL: URL) async {
         let startTime = Date()
         await MainActor.run { isProcessing = true }
         var processingSucceeded = false
@@ -495,6 +512,35 @@ public final class DictationCoordinator: ObservableObject {
         }
 
         do {
+            // Resolve the raw transcript. A live session already produced it;
+            // retries re-transcribe the saved recording file on-device.
+            let transcript: String
+            if let rawText {
+                transcript = rawText
+            } else {
+                guard !wasCancelled else { return }
+                onHUDStateChange?(.transcribing)
+                logHandler?(DebugLog(
+                    event: "Retranscribing Saved Audio",
+                    details: ["file": audioURL.lastPathComponent]
+                ))
+                transcript = try await localTranscription.transcribeFile(
+                    at: audioURL,
+                    languageTag: language,
+                    contextualStrings: transcriptionContextStrings(context: nil)
+                )
+            }
+
+            guard !wasCancelled else { return }
+            guard !transcript.isEmpty else {
+                throw LocalTranscriptionService.TranscriptionError.sessionFailed("No speech detected")
+            }
+
+            logHandler?(DebugLog(
+                event: "Transcription Complete",
+                details: ["text": DebugLog.redactedPreview(transcript)]
+            ))
+
             // Gather context
             let clipboardAge = clipboardMonitor?.clipboardAge()
             let context = contextManager.gatherContext(enabled: contextEnabled, clipboardAge: clipboardAge)
@@ -564,98 +610,32 @@ public final class DictationCoordinator: ObservableObject {
                 ]
             ))
 
-            func runTwoStepPipeline() async throws -> (text: String, refinementFailed: Bool) {
-                // Two-step transcription needs an OpenAI-compatible /audio/transcriptions
-                // endpoint (e.g. Whisper). The configured base URL (e.g. Gemini) may not
-                // expose one, in which case fail with a clear, actionable message rather
-                // than an opaque API/no-key error.
-                guard transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL) else {
-                    throw TranscriptionService.TranscriptionError.apiError(
-                        "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable single-pass mode in Settings → Account & API, or switch to an OpenAI-compatible transcription endpoint."
-                    )
-                }
-                let rawText = try await transcriptionService.transcribe(
-                    audioFile: audioURL,
-                    model: transcriptionModel,
-                    language: String(language.prefix(2)).lowercased()
+            // Refine with the on-device Apple Intelligence model; fall back to
+            // raw text when it is unavailable or fails.
+            guard !wasCancelled else { return }
+            onHUDStateChange?(.refining)
+            var refinementFailed = false
+            var refinedText: String
+            do {
+                refinedText = try await refinementService.refine(
+                    rawText: transcript,
+                    context: context,
+                    language: language,
+                    customFormattingRules: customFormattingRules,
+                    customVocabulary: customVocabulary,
+                    snippetExpansionRules: snippetRules
                 )
-
-                guard !wasCancelled else { return (rawText, false) }
-
-                onHUDStateChange?(.refining)
-                do {
-                    let refinedText = try await transcriptionService.refine(
-                        rawText: rawText,
-                        context: context,
-                        model: refinementModel,
-                        language: language,
-                        customFormattingRules: customFormattingRules,
-                        customVocabulary: customVocabulary,
-                        snippetExpansionRules: snippetRules,
-                        operatorEnabled: operatorEnabled
-                    )
-                    return (refinedText, false)
-                } catch {
-                    // Fallback to raw text on refinement error
-                    logHandler?(DebugLog(
-                        event: "Refinement Fallback",
-                        details: [
-                            "reason": "Error during refinement, returning raw text",
-                            "error": error.localizedDescription
-                        ]
-                    ))
-                    return (rawText, true)
-                }
-            }
-
-            let refinedText: String
-            let refinementFailed: Bool
-            let route = singlePassRoutingState()
-            let singlePassModelCapable = route.singlePassModelCapable
-            let providerNeedsSinglePass = route.providerNeedsSinglePass
-            let shouldUseSinglePass = route.shouldUseSinglePass
-
-            if providerNeedsSinglePass && !singlePassModelCapable {
-                throw TranscriptionService.TranscriptionError.apiError(
-                    "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable single-pass mode in Settings → Account & API and choose a compatible audio model, or switch to an OpenAI-compatible transcription endpoint."
-                )
-            }
-
-            if shouldUseSinglePass {
-                do {
-                    refinedText = try await transcriptionService.transcribeAndRefineSinglePassAudio(
-                        audioFile: audioURL,
-                        context: context,
-                        model: refinementModel,
-                        language: language,
-                        customFormattingRules: customFormattingRules,
-                        customVocabulary: customVocabulary,
-                        snippetExpansionRules: snippetRules,
-                        operatorEnabled: operatorEnabled
-                    )
-                    refinementFailed = false
-                } catch {
-                    let canFallbackToTwoStep = transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
-                    logHandler?(DebugLog(
-                        event: "Single-Pass Fallback",
-                        details: [
-                            "error": error.localizedDescription,
-                            "fallback_to_two_step": String(canFallbackToTwoStep)
-                        ]
-                    ))
-
-                    if canFallbackToTwoStep {
-                        let twoStepResult = try await runTwoStepPipeline()
-                        refinedText = twoStepResult.text
-                        refinementFailed = twoStepResult.refinementFailed
-                    } else {
-                        throw error
-                    }
-                }
-            } else {
-                let twoStepResult = try await runTwoStepPipeline()
-                refinedText = twoStepResult.text
-                refinementFailed = twoStepResult.refinementFailed
+            } catch {
+                // Fallback to raw text on refinement error
+                logHandler?(DebugLog(
+                    event: "Refinement Fallback",
+                    details: [
+                        "reason": "Error during refinement, returning raw text",
+                        "error": error.localizedDescription
+                    ]
+                ))
+                refinedText = transcript
+                refinementFailed = true
             }
 
             // Check if cancelled during refinement
@@ -699,84 +679,6 @@ public final class DictationCoordinator: ObservableObject {
             await MainActor.run { lastError = nil }
 
         } catch {
-            // Attempt fallback to alternative provider before giving up
-            if let fallbackConfig = fallbackProviderConfig() {
-                logHandler?(DebugLog(
-                    event: "Primary Provider Failed, Trying Fallback",
-                    details: [
-                        "primary_error": error.localizedDescription,
-                        "fallback_baseURL": fallbackConfig.baseURL,
-                        "fallback_model": fallbackConfig.model
-                    ]
-                ))
-
-                onHUDStateChange?(.transcribing)
-
-                let savedURL = transcriptionService.baseURL
-                transcriptionService.baseURL = fallbackConfig.baseURL
-
-                do {
-                    let clipboardAge = clipboardMonitor?.clipboardAge()
-                    let fbContext = contextManager.gatherContext(enabled: contextEnabled, clipboardAge: clipboardAge)
-                    let fbCustomRules = modeOverride?.promptRules ?? {
-                        guard let mm = modeManager, let bid = fbContext.bundleID else { return nil as String? }
-                        return mm.detectMode(from: bid).promptRules
-                    }()
-                    let fbVocabulary = vocabularyManager?.toPromptString()
-                    let fbSnippetRules: String? = {
-                        guard let sl = snippetManager?.toPromptString() else { return nil }
-                        return AppConfig.snippetExpansionRules(snippetList: sl)
-                    }()
-
-                    let fbText = try await transcriptionService.transcribeAndRefineSinglePassAudio(
-                        audioFile: audioURL,
-                        context: fbContext,
-                        model: fallbackConfig.model,
-                        language: language,
-                        customFormattingRules: fbCustomRules,
-                        customVocabulary: fbVocabulary,
-                        snippetExpansionRules: fbSnippetRules,
-                        operatorEnabled: operatorEnabled
-                    )
-
-                    transcriptionService.baseURL = savedURL
-
-                    guard !wasCancelled else { return }
-
-                    let wordCount = fbText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
-                    await MainActor.run {
-                        wordsProcessed += wordCount
-                        requestCount += 1
-                    }
-
-                    let modeName = modeOverride?.name ?? currentModeName
-                    let accumulated = try await deliverRefinedText(fbText, context: fbContext, modeName: modeName)
-
-                    let totalDuration = Date().timeIntervalSince(startTime)
-                    logHandler?(DebugLog(
-                        event: "Fallback Processing Completed",
-                        details: ["total_duration": String(format: "%.2fs", totalDuration)],
-                        duration: totalDuration
-                    ))
-
-                    processingSucceeded = true
-                    if accumulated {
-                        onHUDStateChange?(.addedToBuffer(count: AccumulationManager.shared.entries.count))
-                    } else {
-                        onHUDStateChange?(.successWithWarning(message: "Used fallback provider"))
-                    }
-                    await MainActor.run { lastError = nil }
-                    return
-                } catch {
-                    transcriptionService.baseURL = savedURL
-                    logHandler?(DebugLog(
-                        event: "Fallback Also Failed",
-                        details: ["error": error.localizedDescription]
-                    ))
-                    // Fall through to show original error
-                }
-            }
-
             await MainActor.run { lastError = error.localizedDescription }
             logHandler?(DebugLog(
                 event: "Processing Failed",
@@ -801,6 +703,32 @@ public final class DictationCoordinator: ObservableObject {
         try injectionService.injectText(text, context: context)
         await MainActor.run { RecentRecordingsManager.shared.addRecording(text: text, modeName: modeName) }
         return false
+    }
+
+    /// Names the speaker plausibly said: custom vocabulary plus identifiers
+    /// (camelCase, snake_case, dotted names) found in the gathered context.
+    /// Capped at 50 — contextual strings bias recognition, and a long list
+    /// dilutes the effect.
+    private func transcriptionContextStrings(context: ContextData?) -> [String] {
+        var strings = Array(vocabularyManager?.words ?? [])
+        if let context {
+            let source = [context.clipboardText, context.windowTitle]
+                .compactMap { $0 }
+                .joined(separator: " ")
+            if !source.isEmpty, let regex = try? NSRegularExpression(pattern: "[A-Za-z][A-Za-z0-9_.]{3,}") {
+                let ns = source as NSString
+                let identifiers = regex
+                    .matches(in: source, range: NSRange(location: 0, length: ns.length))
+                    .map { ns.substring(with: $0.range).trimmingCharacters(in: CharacterSet(charactersIn: ".")) }
+                    .filter { token in
+                        token.contains("_") || token.contains(".")
+                            || token.dropFirst().contains(where: { $0.isUppercase })
+                    }
+                strings.append(contentsOf: identifiers)
+            }
+        }
+        var seen = Set<String>()
+        return Array(strings.filter { seen.insert($0).inserted }.prefix(50))
     }
 
     private func startLevelMonitoring() {
@@ -888,66 +816,6 @@ public final class DictationCoordinator: ObservableObject {
         }
     }
 
-    private func startPartialTranscriptionTimer() {
-        partialTranscriptionTimer?.invalidate()
-        partialTranscriptionTimer = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
-            Task {
-                await self?.performPartialTranscription()
-            }
-        }
-        RunLoop.main.add(partialTranscriptionTimer!, forMode: .common)
-    }
-
-    private func stopPartialTranscriptionTimer() {
-        partialTranscriptionTimer?.invalidate()
-        partialTranscriptionTimer = nil
-    }
-
-    private func performPartialTranscription() async {
-        guard isRecording && !isPartialProcessing && !wasCancelled else { return }
-        guard transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL) else { return }
-
-        // Don't start if we're already processing a partial
-        isPartialProcessing = true
-        defer { isPartialProcessing = false }
-
-        guard let partialURL = audioEngineService.createPartialRecordingCopy() else {
-            return
-        }
-
-        defer {
-            try? FileManager.default.removeItem(at: partialURL)
-        }
-
-        do {
-            let text = try await transcriptionService.transcribe(
-                audioFile: partialURL,
-                model: transcriptionModel,
-                language: String(language.prefix(2)).lowercased()
-            )
-
-            if !text.isEmpty {
-                // Ensure user hasn't cancelled while the transcription ran
-                guard isRecording && !wasCancelled else { return }
-
-                currentPartialText = text
-                // Update HUD with partial text
-                let availableModeNames = modeManager?.modes.map { $0.name } ?? []
-                onHUDStateChange?(.recording(
-                    profile: currentModeName,
-                    availableModes: availableModeNames,
-                    partialText: text
-                ))
-            }
-        } catch {
-            // Silently ignore partial errors to not interrupt recording
-            logHandler?(DebugLog(
-                event: "Partial Transcription Failed",
-                details: ["error": error.localizedDescription]
-            ))
-        }
-    }
-
     private func stopLevelMonitoring() {
         levelMonitorTimer?.invalidate()
         levelMonitorTimer = nil
@@ -955,44 +823,6 @@ public final class DictationCoordinator: ObservableObject {
         noLevelLogTime = nil
         preBufferStateLogTime = nil
         levelTickLogTime = nil
-    }
-
-    /// Returns fallback provider configuration if available, or nil if fallback is not possible.
-    private func fallbackProviderConfig() -> (baseURL: String, model: String, keyAccount: String)? {
-        guard useFallbackProvider else { return nil }
-
-        let keychain = KeychainService()
-
-        // Determine current provider from base URL
-        let isCurrentlyGemini = apiBaseURL.lowercased().contains("generativelanguage.googleapis.com")
-
-        if isCurrentlyGemini {
-            // Fallback to OpenAI
-            let account = AppConfig.Security.openAIKeychainAccountName
-            guard keychain.hasAPIKey(forAccount: account) else { return nil }
-            let model = fallbackModel.isEmpty ? AppConfig.API.openAISinglePassModel : fallbackModel
-            return (baseURL: AppConfig.API.defaultBaseURL, model: model, keyAccount: account)
-        } else {
-            // Fallback to Gemini
-            let account = AppConfig.Security.geminiKeychainAccountName
-            guard keychain.hasAPIKey(forAccount: account) else { return nil }
-            let model = fallbackModel.isEmpty ? AppConfig.API.geminiSinglePassModel : fallbackModel
-            return (baseURL: AppConfig.API.geminiOpenAIBaseURL, model: model, keyAccount: account)
-        }
-    }
-
-    private func singlePassRoutingState() -> (
-        providerNeedsSinglePass: Bool,
-        singlePassModelCapable: Bool,
-        shouldUseSinglePass: Bool
-    ) {
-        let providerNeedsSinglePass = !transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
-        let singlePassModelCapable = transcriptionService.supportsSinglePassAudioRefinement(
-            model: refinementModel,
-            baseURL: apiBaseURL
-        )
-        let shouldUseSinglePass = singlePassModelCapable && (useSinglePass || providerNeedsSinglePass)
-        return (providerNeedsSinglePass, singlePassModelCapable, shouldUseSinglePass)
     }
 
     // MARK: - Permission Checks
@@ -1025,7 +855,7 @@ public final class DictationCoordinator: ObservableObject {
 
         logHandler?(DebugLog(event: "Retry Started", details: ["file": audioURL.lastPathComponent]))
         await MainActor.run { lastFailedAudioURL = nil }
-        await processRecording(audioURL: audioURL)
+        await processRecording(rawText: nil, audioURL: audioURL)
     }
 
     /// Retries processing a specific failed recording by its RecentRecording ID.
@@ -1046,7 +876,7 @@ public final class DictationCoordinator: ObservableObject {
         logHandler?(DebugLog(event: "Retry Started", details: ["file": audioURL.lastPathComponent]))
         // Remove the failed recording entry before retrying (processRecording will add new one on success/failure)
         await MainActor.run { RecentRecordingsManager.shared.removeRecording(id) }
-        await processRecording(audioURL: audioURL)
+        await processRecording(rawText: nil, audioURL: audioURL)
     }
 
     /// Sets a mode override for the current recording

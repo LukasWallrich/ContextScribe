@@ -4,18 +4,13 @@ import AppKit
 struct SettingsView: View {
     @EnvironmentObject var appState: AppState
     @State private var selectedTab: SettingsTab = .general
-    @State private var apiKeyInput = ""
-    @State private var showingKeychainError = false
-    @State private var keychainErrorMessage = ""
-
-    private let keychainService = KeychainService()
 
     enum SettingsTab: String, CaseIterable, Identifiable {
         case general = "General"
         case dictation = "Dictation"
         case modes = "Modes"
         case vocabularySnippets = "Vocabulary & Snippets"
-        case account = "Account & API"
+        case localModels = "Local Models"
         case context = "Context & Privacy"
         case debugging = "Debugging"
 
@@ -26,7 +21,7 @@ struct SettingsView: View {
             case .dictation: return "mic.fill"
             case .modes: return "list.bullet.rectangle"
             case .vocabularySnippets: return "character.book.closed"
-            case .account: return "key.fill"
+            case .localModels: return "sparkles"
             case .context: return "wand.and.stars"
             case .general: return "gearshape.fill"
             case .debugging: return "ant.fill"
@@ -38,7 +33,7 @@ struct SettingsView: View {
             case .dictation: return .blue
             case .modes: return .green
             case .vocabularySnippets: return .orange
-            case .account: return .gray
+            case .localModels: return .pink
             case .context: return .purple
             case .general: return .gray
             case .debugging: return .orange
@@ -107,8 +102,8 @@ struct SettingsView: View {
                         ModesSettingsView()
                     case .vocabularySnippets:
                         VocabularySnippetsView()
-                    case .account:
-                        AccountSettingsView()
+                    case .localModels:
+                        LocalModelsSettingsView()
                     case .context:
                         ContextSettingsView()
                     case .general:
@@ -174,30 +169,11 @@ struct DictationSettingsView: View {
             // Live transcription preview toggle
             SettingRow(
                 title: "Show live transcription preview while recording",
-                subtitle: "Shows interim text during two-step transcription. Not available in single-pass mode."
+                subtitle: "Streams interim text from the on-device speech model while you speak."
             ) {
                 Toggle("", isOn: $appState.showLiveTranscriptionPreview)
                     .labelsHidden()
-                    .disabled(!appState.isLiveTranscriptionPreviewAvailable)
                     .onChange(of: appState.showLiveTranscriptionPreview) { _ in
-                        appState.saveSettings()
-                    }
-            }
-
-            if !appState.isLiveTranscriptionPreviewAvailable {
-                Text("Live preview is disabled because single-pass processing is active for the current provider/model.")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            // Operator Commands
-            SettingRow(
-                title: "Enable Operator Commands",
-                subtitle: "Say \"Operator\" followed by a command to use AI as an editor instead of a transcriptionist."
-            ) {
-                Toggle("", isOn: $appState.operatorEnabled)
-                    .labelsHidden()
-                    .onChange(of: appState.operatorEnabled) { _ in
                         appState.saveSettings()
                     }
             }
@@ -231,348 +207,143 @@ struct DictationSettingsView: View {
     }
 }
 
-// MARK: - Account Settings
+// MARK: - Local Models Settings
 
-struct AccountSettingsView: View {
+struct LocalModelsSettingsView: View {
     @EnvironmentObject var appState: AppState
-    @State private var openAIAPIKeyInput = ""
-    @State private var geminiAPIKeyInput = ""
-    @State private var showingAlert = false
-    @State private var alertMessage = ""
-    @State private var advancedExpanded = false
-    @State private var showingURLResetAlert = false
-    @State private var pendingURLModel = ""
-
-    private let keychainService = KeychainService()
-
-    private var onePassModels: [(label: String, tag: String)] {
-        [
-            ("gemini-2.5-flash-lite (Recommended)", "gemini-2.5-flash-lite"),
-            ("gemini-3-flash-preview", "gemini-3-flash-preview"),
-            ("gpt-audio-mini (OpenAI)", "gpt-audio-mini"),
-        ]
-    }
-
-    private var twoStepModels: [(label: String, tag: String)] {
-        [
-            ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite"),
-            ("gemini-3-flash-preview", "gemini-3-flash-preview"),
-            ("gpt-5-nano", "gpt-5-nano"),
-            ("gpt-5-mini", "gpt-5-mini"),
-            ("gpt-4o-mini", "gpt-4o-mini"),
-            ("gpt-4o", "gpt-4o"),
-        ]
-    }
-
-    private var currentModelList: [(label: String, tag: String)] {
-        appState.useSinglePass ? onePassModels : twoStepModels
-    }
-
-    /// Fallback models: one-pass models from the *other* provider than the primary.
-    private var fallbackModelList: [(label: String, tag: String)] {
-        let primaryIsGemini = appState.refinementModel.contains("gemini")
-        if primaryIsGemini {
-            return [
-                ("gpt-audio-mini", "gpt-audio-mini"),
-            ]
-        } else {
-            return [
-                ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite"),
-                ("gemini-3-flash-preview", "gemini-3-flash-preview"),
-            ]
-        }
-    }
-
-    private var isCustomURL: Bool {
-        let url = appState.apiBaseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        return url != AppConfig.API.defaultBaseURL && url != AppConfig.API.geminiOpenAIBaseURL
-    }
+    @State private var appleIntelligenceIssue: String?
+    @State private var speechAuthorized: Bool = false
+    @State private var resolvedLocale: Locale?
+    @State private var assetStatus: LocalTranscriptionService.AssetStatus?
+    @State private var isInstalling = false
+    @State private var installError: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 32) {
-            // API Key Section
             VStack(alignment: .leading, spacing: 12) {
-                Text("API Keys")
-                    .font(.headline)
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("On-Device Models")
+                            .font(.headline)
+                            .foregroundColor(.pink)
 
-                VStack(alignment: .leading, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("OpenAI API Key")
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.secondary)
-
-                        HStack {
-                            SecureField("Paste your OpenAI key", text: $openAIAPIKeyInput)
-                                .textFieldStyle(.plain)
-                                .padding(12)
-                                .background(Color(NSColor.textBackgroundColor))
-                                .cornerRadius(6)
-                                .font(.system(.body, design: .monospaced))
-
-                            Button("Save") {
-                                updateOpenAIAPIKey()
-                            }
-                            .buttonStyle(.borderedProminent)
-                        }
+                        Text("ContextScribe runs fully on your Mac. Dictation uses Apple's built-in speech model; refinement uses the on-device Apple Intelligence language model. No audio or text ever leaves this machine.")
+                            .font(.subheadline)
+                            .foregroundColor(.pink.opacity(0.8))
                     }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Gemini API Key")
-                            .font(.caption)
-                            .fontWeight(.semibold)
-                            .foregroundColor(.secondary)
-
-                        HStack {
-                            SecureField("Paste your Gemini key", text: $geminiAPIKeyInput)
-                                .textFieldStyle(.plain)
-                                .padding(12)
-                                .background(Color(NSColor.textBackgroundColor))
-                                .cornerRadius(6)
-                                .font(.system(.body, design: .monospaced))
-
-                            Button("Save") {
-                                updateGeminiAPIKey()
-                            }
-                            .buttonStyle(.borderedProminent)
-                        }
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "lock.fill")
-                                .foregroundColor(.green)
-                                .font(.caption)
-                            Text("Stored securely in macOS Keychain. You can keep both keys at the same time.")
-                                .font(.caption)
-                                .foregroundColor(.secondary)
-                        }
-                    }
+                    Spacer()
                 }
-                .padding(16)
-                .background(Color(NSColor.controlBackgroundColor))
+                .padding(20)
+                .background(Color.pink.opacity(0.08))
                 .cornerRadius(8)
             }
 
-            // Processing Mode
+            // Apple Intelligence (refinement)
             SettingRow(
-                title: "Processing Mode",
-                subtitle: appState.useSinglePass
-                    ? "Transcribe and refine in a single call"
-                    : "Separate transcription then refinement"
-            ) {
-                Picker("", selection: $appState.useSinglePass) {
-                    Text("One-Pass").tag(true)
-                    Text("Two-Step").tag(false)
-                }
-                .pickerStyle(.segmented)
-                .frame(width: 200)
-                .onChange(of: appState.useSinglePass) { _ in
-                    ensureModelCompatibility()
-                    appState.saveSettings()
-                }
-            }
+                title: "Apple Intelligence (Refinement)",
+                subtitle: "Cleans up and formats the raw transcription",
+                statusText: appleIntelligenceStatusText,
+                statusColor: appleIntelligenceIssue == nil ? .green : .orange
+            )
 
-            // Refinement Model
+            // Speech recognition permission
             SettingRow(
-                title: "Refinement Model",
-                subtitle: "Model used to clean up and format transcriptions"
+                title: "Speech Recognition Permission",
+                subtitle: "Required to run the on-device speech model"
             ) {
-                Picker("", selection: $appState.refinementModel) {
-                    ForEach(currentModelList, id: \.tag) { model in
-                        Text(model.label).tag(model.tag)
-                    }
-                }
-                .frame(width: 300)
-                .onChange(of: appState.refinementModel) { newModel in
-                    autoSetBaseURL(for: newModel)
-                    appState.saveSettings()
-                }
-            }
-
-            // Fallback Provider
-            VStack(alignment: .leading, spacing: 8) {
-                SettingRow(
-                    title: "Fallback Provider",
-                    subtitle: appState.hasBothAPIKeys
-                        ? "If primary fails, try the other provider"
-                        : "Requires both OpenAI and Gemini API keys"
-                ) {
-                    Toggle("", isOn: $appState.useFallbackProvider)
-                        .labelsHidden()
-                        .disabled(!appState.hasBothAPIKeys)
-                        .onChange(of: appState.useFallbackProvider) { _ in
-                            appState.saveSettings()
+                HStack(spacing: 8) {
+                    Text(speechAuthorized ? "Granted" : "Not granted")
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(speechAuthorized ? .green : .red)
+                    if !speechAuthorized {
+                        Button("Request Access") {
+                            Task { await refreshStatuses() }
                         }
-                }
-
-                if appState.useFallbackProvider && appState.hasBothAPIKeys {
-                    SettingRow(
-                        title: "Fallback Model",
-                        subtitle: "Model to use when primary provider fails"
-                    ) {
-                        Picker("", selection: $appState.fallbackModel) {
-                            Text("Auto (\(appState.effectiveFallbackModel))").tag("")
-                            ForEach(fallbackModelList, id: \.tag) { model in
-                                Text(model.label).tag(model.tag)
-                            }
-                        }
-                        .frame(width: 300)
-                        .onChange(of: appState.fallbackModel) { _ in
-                            appState.saveSettings()
-                        }
+                        .buttonStyle(.bordered)
                     }
                 }
             }
 
-            // Advanced Settings
-            DisclosureGroup(isExpanded: $advancedExpanded) {
-                VStack(alignment: .leading, spacing: 16) {
-                    SettingRow(
-                        title: "API Base URL",
-                        subtitle: "Change this to use Groq or other OpenAI-compatible APIs"
-                    ) {
-                        TextField("https://api.openai.com/v1", text: $appState.apiBaseURL)
-                            .textFieldStyle(.roundedBorder)
-                            .frame(maxWidth: .infinity)
-                            .onChange(of: appState.apiBaseURL) { _ in
-                                appState.saveSettings()
-                            }
-                    }
-
-                    if !appState.useSinglePass {
-                        SettingRow(
-                            title: "Transcription Model",
-                            subtitle: "Model used for speech-to-text (e.g., whisper-1)"
-                        ) {
-                            TextField("whisper-1", text: $appState.transcriptionModel)
-                                .textFieldStyle(.roundedBorder)
-                                .frame(width: 300)
-                                .onChange(of: appState.transcriptionModel) { _ in
-                                    appState.saveSettings()
-                                }
+            // Dictation model for selected language
+            SettingRow(
+                title: "Dictation Model",
+                subtitle: dictationModelSubtitle
+            ) {
+                if assetStatus == .needsDownload {
+                    Button(action: { Task { await installModel() } }) {
+                        if isInstalling {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Text("Download")
                         }
                     }
-
-                    if appState.apiBaseURL.contains("groq.com") {
-                        Text("Tip: For Groq, use model 'whisper-large-v3-turbo' for maximum speed.")
-                            .font(.caption)
-                            .foregroundColor(.blue)
-                    }
-
-                    Button("Reset to Defaults") {
-                        resetAdvancedToDefaults()
-                    }
-                    .buttonStyle(.bordered)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(isInstalling)
                 }
-                .padding(.top, 8)
-            } label: {
-                Text("Advanced API Settings")
-                    .font(.headline)
             }
 
+            if let installError {
+                Text(installError)
+                    .font(.caption)
+                    .foregroundColor(.red)
+            }
+
+            if assetStatus == .needsDownload {
+                Text("The first dictation in this language will fail until the model finishes downloading.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
         }
-        .alert("API Key", isPresented: $showingAlert) {
-            Button("OK") { }
-        } message: {
-            Text(alertMessage)
-        }
-        .alert("Custom API URL", isPresented: $showingURLResetAlert) {
-            Button("Reset URL") {
-                applyURLForModel(pendingURLModel)
-            }
-            Button("Keep Custom URL", role: .cancel) { }
-        } message: {
-            Text("You have a custom API Base URL set. Would you like to reset it to match the selected model's provider?")
-        }
-        .onAppear {
-            loadAPIKeys()
+        .task { await refreshStatuses() }
+        .onChange(of: appState.language) { _ in
+            Task { await refreshStatuses() }
         }
     }
 
-    private func ensureModelCompatibility() {
-        let validTags = currentModelList.map { $0.tag }
-        if !validTags.contains(appState.refinementModel) {
-            let newDefault = appState.useSinglePass ? "gemini-2.5-flash-lite" : "gemini-2.5-flash-lite"
-            appState.refinementModel = newDefault
-            autoSetBaseURL(for: newDefault)
+    private var appleIntelligenceStatusText: String {
+        appleIntelligenceIssue == nil ? "Available" : (appleIntelligenceIssue ?? "Unavailable")
+    }
+
+    private var dictationModelSubtitle: String {
+        guard let locale = resolvedLocale else {
+            return "No built-in dictation model supports the selected language (\(appState.language))."
+        }
+        switch assetStatus {
+        case .installed:
+            return "Installed for \(locale.identifier)."
+        case .needsDownload:
+            return "Supported but not yet downloaded for \(locale.identifier)."
+        case .unsupported:
+            return "No built-in dictation model supports the selected language (\(locale.identifier))."
+        case .unknown, .none:
+            return "Checking availability for \(locale.identifier)…"
         }
     }
 
-    private func autoSetBaseURL(for model: String) {
-        if isCustomURL {
-            pendingURLModel = model
-            showingURLResetAlert = true
+    private func refreshStatuses() async {
+        appleIntelligenceIssue = LocalRefinementService.availabilityIssue()
+        speechAuthorized = LocalTranscriptionService.authorizationGranted()
+        resolvedLocale = await LocalTranscriptionService.resolveLocale(forLanguageTag: appState.language)
+        if let locale = resolvedLocale {
+            assetStatus = await LocalTranscriptionService.assetStatus(forLocale: locale)
         } else {
-            applyURLForModel(model)
+            assetStatus = .unsupported
         }
     }
 
-    private func applyURLForModel(_ model: String) {
-        if model.contains("gemini") {
-            appState.apiBaseURL = AppConfig.API.geminiOpenAIBaseURL
-        } else if model.hasPrefix("gpt") {
-            appState.apiBaseURL = AppConfig.API.defaultBaseURL
-        }
-        appState.saveSettings()
-    }
-
-    private func resetAdvancedToDefaults() {
-        applyURLForModel(appState.refinementModel)
-        appState.transcriptionModel = AppConfig.StateDefaults.transcriptionModel
-        appState.saveSettings()
-    }
-
-    private func loadAPIKeys() {
-        if let openAIKey = try? keychainService.loadAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName) {
-            openAIAPIKeyInput = maskedKey(openAIKey)
-        }
-        if let geminiKey = try? keychainService.loadAPIKey(forAccount: AppConfig.Security.geminiKeychainAccountName) {
-            geminiAPIKeyInput = maskedKey(geminiKey)
-        }
-    }
-
-    private func updateOpenAIAPIKey() {
-        guard let masked = updateAPIKey(
-            rawKey: openAIAPIKeyInput,
-            accountName: AppConfig.Security.openAIKeychainAccountName,
-            providerDisplayName: "OpenAI-compatible"
-        ) else {
-            return
-        }
-        openAIAPIKeyInput = masked
-    }
-
-    private func updateGeminiAPIKey() {
-        guard let masked = updateAPIKey(
-            rawKey: geminiAPIKeyInput,
-            accountName: AppConfig.Security.geminiKeychainAccountName,
-            providerDisplayName: "Gemini"
-        ) else {
-            return
-        }
-        geminiAPIKeyInput = masked
-    }
-
-    private func updateAPIKey(rawKey: String, accountName: String, providerDisplayName: String) -> String? {
-        guard !rawKey.isEmpty && !rawKey.contains("•") else {
-            alertMessage = "Please enter a valid API key"
-            showingAlert = true
-            return nil
-        }
-
+    private func installModel() async {
+        guard let locale = resolvedLocale else { return }
+        isInstalling = true
+        installError = nil
         do {
-            try keychainService.updateAPIKey(rawKey, forAccount: accountName)
-            alertMessage = "\(providerDisplayName) API key updated successfully"
-            showingAlert = true
-            return maskedKey(rawKey)
+            try await LocalTranscriptionService.installModel(forLocale: locale)
         } catch {
-            alertMessage = "Failed to save API key: \(error.localizedDescription)"
-            showingAlert = true
-            return nil
+            installError = error.localizedDescription
         }
-    }
-
-    private func maskedKey(_ key: String) -> String {
-        String(repeating: "•", count: min(key.count, 30))
+        isInstalling = false
+        await refreshStatuses()
     }
 }
 
@@ -963,10 +734,8 @@ struct GeneralSettingsView: View {
             launchAtLoginMessage = error.localizedDescription
         }
         appState.contextEnabled = AppConfig.StateDefaults.contextEnabled
-        appState.operatorEnabled = AppConfig.StateDefaults.operatorEnabled
         appState.safetyTimeout = AppConfig.StateDefaults.safetyTimeout
         appState.language = AppConfig.StateDefaults.language
-        appState.refinementModel = AppConfig.StateDefaults.refinementModel
         appState.maxClipboardLength = AppConfig.StateDefaults.maxClipboardLength
         appState.clipboardMaxAge = AppConfig.StateDefaults.clipboardMaxAge
         appState.allowAppName = AppConfig.StateDefaults.allowAppName
@@ -1310,12 +1079,25 @@ private extension PermissionStatus {
 struct SettingRow<Content: View>: View {
     let title: String
     let subtitle: String
+    var statusText: String?
+    var statusColor: Color
     let content: Content
 
     init(title: String, subtitle: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.subtitle = subtitle
+        self.statusText = nil
+        self.statusColor = .secondary
         self.content = content()
+    }
+
+    /// Row that shows a colored status line instead of a control.
+    init(title: String, subtitle: String, statusText: String, statusColor: Color) where Content == EmptyView {
+        self.title = title
+        self.subtitle = subtitle
+        self.statusText = statusText
+        self.statusColor = statusColor
+        self.content = EmptyView()
     }
 
     var body: some View {
@@ -1326,6 +1108,12 @@ struct SettingRow<Content: View>: View {
                 Text(subtitle)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
+                if let statusText {
+                    Text(statusText)
+                        .font(.subheadline)
+                        .fontWeight(.medium)
+                        .foregroundColor(statusColor)
+                }
             }
 
             Spacer()

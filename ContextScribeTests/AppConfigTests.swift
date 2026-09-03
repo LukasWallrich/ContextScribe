@@ -14,65 +14,36 @@ final class AppConfigTests: XCTestCase {
         XCTAssertEqual(AppConfig.Context.maxContextChars, 5000, "Max context characters should be 5000")
     }
 
-    func testAPISettings() {
-        XCTAssertEqual(AppConfig.API.transcriptionModel, "whisper-1")
-        XCTAssertEqual(AppConfig.API.refinementModel, "gemini-2.5-flash-lite")
-        XCTAssertEqual(AppConfig.API.refinementModel, AppConfig.StateDefaults.refinementModel,
-                       "Legacy refinement model constant must match the default the app actually uses")
-        XCTAssertEqual(AppConfig.API.apiTimeout, 10.0)
-        XCTAssertEqual(AppConfig.API.transcriptionLanguageDefault, "en")
-    }
-
-    func testSecuritySettings() {
-        XCTAssertEqual(AppConfig.Security.keychainServiceName, "com.contextscribe.apikey")
-        XCTAssertEqual(AppConfig.Security.keychainAccountName, "openai-api-key")
-    }
-
     func testUISettings() {
         XCTAssertEqual(AppConfig.UI.pasteDelay, 50_000, "Paste delay should be 50ms (50,000 microseconds)")
         XCTAssertEqual(AppConfig.UI.hudOffsetFromCursor, 20.0)
     }
 
-    func testSystemPromptGeneration() {
-        let prompt = AppConfig.systemPrompt(
+    func testLocalRefinementInstructions() {
+        let instructions = AppConfig.localRefinementInstructions(
             profileName: "Email",
             contextJSON: #"{"app": "Mail", "window": "Inbox"}"#,
             customFormattingRules: "Use bullet points for action items."
         )
 
-        XCTAssertTrue(prompt.contains("**Active Style Profile: Email**"), "Prompt should include profile name")
-        XCTAssertTrue(prompt.contains(#"{"app": "Mail", "window": "Inbox"}"#), "Prompt should include context JSON")
-        XCTAssertTrue(prompt.contains("### CANONICAL TOKENS"), "Prompt should include contextual data section")
-        XCTAssertTrue(prompt.contains("### MODE 1: SCRIBE"), "Prompt should include mode separation")
-        XCTAssertTrue(prompt.contains("SCRIBE"), "Prompt should include scribe mode")
-        XCTAssertTrue(prompt.contains("EDITOR"), "Prompt should include editor mode")
-        XCTAssertTrue(prompt.contains("### MODE DETECTION"), "Prompt should include mode detection section")
-        XCTAssertTrue(prompt.contains("**Professional Layout:**"), "Prompt should include profile formatting rules")
-        XCTAssertTrue(prompt.contains("**Mode-Specific Rules:**"), "Prompt should include custom mode rules section")
-        XCTAssertTrue(prompt.contains("Use bullet points for action items."), "Prompt should include custom mode rules")
+        XCTAssertTrue(instructions.contains("dictation cleanup filter"), "Cleanup mode should frame the task as a filter")
+        XCTAssertTrue(instructions.contains("Style (profile: Email):"), "Instructions should include profile name")
+        XCTAssertTrue(instructions.contains(#"{"app": "Mail", "window": "Inbox"}"#), "Instructions should include context JSON")
+        XCTAssertTrue(instructions.contains("Professional Layout"), "Instructions should include profile formatting rules")
+        XCTAssertTrue(instructions.contains("Mode-Specific Rules:"), "Instructions should include custom mode rules section")
+        XCTAssertTrue(instructions.contains("Use bullet points for action items."), "Instructions should include custom mode rules")
+        XCTAssertTrue(instructions.contains("Reply with ONLY the cleaned transcript."), "Instructions should end with output constraint")
     }
 
-    func testSystemPromptWithOperatorDisabled() {
-        let prompt = AppConfig.systemPrompt(
+    func testLocalRefinementInstructionsWithVocabularyAndSnippets() {
+        let instructions = AppConfig.localRefinementInstructions(
             profileName: "Standard",
             contextJSON: "{}",
-            operatorEnabled: false
+            customVocabulary: "Kubernetes, SwiftUI",
+            snippetExpansionRules: "Expand \"insert cal link\" to the calendar URL."
         )
 
-        XCTAssertFalse(prompt.contains("### MODE DETECTION"), "Prompt should not include MODE DETECTION when operator is disabled")
-        XCTAssertFalse(prompt.contains("### MODE 1: SCRIBE"), "Prompt should not use numbered mode heading when operator is disabled")
-        XCTAssertFalse(prompt.contains("### MODE 2: EDITOR"), "Prompt should not include EDITOR mode when operator is disabled")
-        XCTAssertFalse(prompt.contains("EDITOR"), "Prompt should not mention EDITOR when operator is disabled")
-        XCTAssertTrue(prompt.contains("### SCRIBE"), "Prompt should include plain SCRIBE heading when operator is disabled")
-        XCTAssertTrue(prompt.contains("### CANONICAL TOKENS"), "Prompt should still include CANONICAL TOKENS section")
-        XCTAssertTrue(prompt.contains("### FINAL OUTPUT INSTRUCTION"), "Prompt should still include FINAL OUTPUT INSTRUCTION")
-    }
-
-    func testSystemPromptWithDifferentProfiles() {
-        let codePrompt = AppConfig.systemPrompt(profileName: "Code", contextJSON: "{}")
-        XCTAssertTrue(codePrompt.contains("**Active Style Profile: Code**"))
-
-        let chatPrompt = AppConfig.systemPrompt(profileName: "Chat", contextJSON: "{}")
-        XCTAssertTrue(chatPrompt.contains("**Active Style Profile: Chat**"))
+        XCTAssertTrue(instructions.contains("Additional Vocabulary:\nKubernetes, SwiftUI"))
+        XCTAssertTrue(instructions.contains("Expand \"insert cal link\""))
     }
 }

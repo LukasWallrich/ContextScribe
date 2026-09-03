@@ -3,6 +3,10 @@ import AppKit
 import Carbon
 import Combine
 import UserNotifications
+import os
+
+/// Unified-log mirror for pipeline debug events (details are already redacted previews).
+let pipelineLogger = Logger(subsystem: "com.contextscribe.app", category: "pipeline")
 
 @main
 struct ContextScribeApp: App {
@@ -588,14 +592,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         stateBindingsConfigured = true
 
         // Sync coordinator settings
-        coordinator.apiBaseURL = state.apiBaseURL
-        coordinator.transcriptionModel = state.transcriptionModel
         coordinator.contextEnabled = state.contextEnabled
         coordinator.language = state.language
         coordinator.safetyTimeout = state.safetyTimeout
-        coordinator.refinementModel = state.refinementModel
-        coordinator.operatorEnabled = state.operatorEnabled
-        coordinator.useSinglePass = state.useSinglePass
         coordinator.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
         coordinator.maxClipboardLength = state.maxClipboardLength
         coordinator.clipboardMaxAge = state.clipboardMaxAge
@@ -605,12 +604,30 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.vocabularyManager = state.vocabularyManager
         coordinator.snippetManager = state.snippetManager
         coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
-        coordinator.useFallbackProvider = state.useFallbackProvider
-        coordinator.fallbackModel = state.fallbackModel
         coordinator.selectedInputDeviceID = state.selectedInputDeviceID
         coordinator.logHandler = { [weak state] log in
             state?.addDebugLog(log)
+            // Mirror every pipeline event to the unified system log so failures are
+            // diagnosable without the in-app viewer (`log stream --predicate 'subsystem == "com.contextscribe.app"'`).
+            let detailText = log.details.map { "\($0.key)=\($0.value)" }.sorted().joined(separator: " ")
+            pipelineLogger.log("\(log.event, privacy: .public) \(detailText, privacy: .public)")
         }
+
+        // Auto-download the dictation model for the selected language at startup
+        // ($language replays its current value on subscription) and on every
+        // language change, so dictation works without a manual install step.
+        state.$language
+            .removeDuplicates()
+            .sink { [weak self] language in
+                Task {
+                    await LocalTranscriptionService.ensureModelInstalled(
+                        languageTag: language,
+                        notify: { NotificationHelper.showNotification(body: $0) },
+                        log: { [weak self] in self?.coordinator?.logHandler?($0) }
+                    )
+                }
+            }
+            .store(in: &cancellables)
 
         // Bind selectedInputDeviceID changes to coordinator
         state.$selectedInputDeviceID
@@ -661,21 +678,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         state.objectWillChange.sink { [weak self, weak state] _ in
             Task { @MainActor in
                 guard let self = self, let state = state else { return }
-                self.coordinator?.apiBaseURL = state.apiBaseURL
-                self.coordinator?.transcriptionModel = state.transcriptionModel
                 self.coordinator?.contextEnabled = state.contextEnabled
                 self.coordinator?.language = state.language
                 self.coordinator?.safetyTimeout = state.safetyTimeout
-                self.coordinator?.refinementModel = state.refinementModel
-                self.coordinator?.operatorEnabled = state.operatorEnabled
-                self.coordinator?.useSinglePass = state.useSinglePass
                 self.coordinator?.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
                 self.coordinator?.maxClipboardLength = state.maxClipboardLength
                 self.coordinator?.clipboardMaxAge = state.clipboardMaxAge
                 self.coordinator?.allowedContextSources = state.allowedContextSources
                 self.coordinator?.saveRecordingsToDownloads = state.saveRecordingsToDownloads
-                self.coordinator?.useFallbackProvider = state.useFallbackProvider
-                self.coordinator?.fallbackModel = state.fallbackModel
                 self.coordinator?.selectedInputDeviceID = state.selectedInputDeviceID
             }
         }.store(in: &cancellables)
@@ -712,19 +722,14 @@ class AppState: ObservableObject {
     @Published var isRecording = false
     @Published var isProcessing = false
     @Published var lastError: String?
-    @Published var apiBaseURL = AppConfig.StateDefaults.apiBaseURL
-    @Published var transcriptionModel = AppConfig.StateDefaults.transcriptionModel
     @Published var contextEnabled = true
     @Published var safetyTimeout: Double = 300.0
     @Published var language = "en"
-    @Published var refinementModel = AppConfig.StateDefaults.refinementModel
-    @Published var useSinglePass = AppConfig.StateDefaults.useSinglePass
     @Published var maxClipboardLength = AppConfig.Context.maxContextChars
     @Published var clipboardMaxAge: TimeInterval = 600.0 // 10 minutes default
     @Published var allowAppName = true
     @Published var allowWindowTitle = true
     @Published var allowClipboard = true
-    @Published var operatorEnabled = AppConfig.StateDefaults.operatorEnabled
     @Published var showFloatingHUD = true
     @Published var showLiveTranscriptionPreview = AppConfig.StateDefaults.showLiveTranscriptionPreview
     @Published var launchAtLogin = false
@@ -737,8 +742,6 @@ class AppState: ObservableObject {
         }
     }
     @Published var saveRecordingsToDownloads = false
-    @Published var useFallbackProvider = AppConfig.StateDefaults.useFallbackProvider
-    @Published var fallbackModel = AppConfig.StateDefaults.fallbackModel
     @Published var debugLogs: [DebugLog] = []
     @Published var audioInputDevices: [AudioInputDevice] = []
     @Published var selectedInputDeviceID: String?
@@ -798,7 +801,6 @@ class AppState: ObservableObject {
 
     // Clipboard monitoring
     let clipboardMonitor = ClipboardMonitorService()
-    private let routingProbe = TranscriptionService()
 
     init() {
         // Load persisted settings
@@ -815,58 +817,20 @@ class AppState: ObservableObject {
         }.store(in: &cancellables)
     }
 
-    var isSinglePassRouteActive: Bool {
-        let providerNeedsSinglePass = !routingProbe.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
-        let geminiSinglePassCapable = routingProbe.supportsGeminiSinglePass(
-            model: refinementModel,
-            baseURL: apiBaseURL
-        )
-        return geminiSinglePassCapable && (useSinglePass || providerNeedsSinglePass)
-    }
-
-    var hasBothAPIKeys: Bool {
-        let keychain = KeychainService()
-        return keychain.hasAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName)
-            && keychain.hasAPIKey(forAccount: AppConfig.Security.geminiKeychainAccountName)
-    }
-
-    /// Returns the effective fallback model, auto-determining from primary if not explicitly set.
-    var effectiveFallbackModel: String {
-        if !fallbackModel.isEmpty { return fallbackModel }
-        // Auto-determine: if primary is Gemini, fallback to OpenAI and vice versa
-        if refinementModel.contains("gemini") {
-            return AppConfig.API.openAISinglePassModel
-        } else {
-            return AppConfig.API.geminiSinglePassModel
-        }
-    }
-
-    var isLiveTranscriptionPreviewAvailable: Bool {
-        let supportsTwoStep = routingProbe.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
-        return supportsTwoStep && !isSinglePassRouteActive
-    }
-
     private func loadSettings() {
         let defaults = UserDefaults.standard
-        apiBaseURL = defaults.string(forKey: "apiBaseURL") ?? AppConfig.StateDefaults.apiBaseURL
-        transcriptionModel = defaults.string(forKey: "transcriptionModel") ?? AppConfig.StateDefaults.transcriptionModel
         contextEnabled = defaults.bool(forKey: "contextEnabled", default: AppConfig.StateDefaults.contextEnabled)
         safetyTimeout = defaults.double(forKey: "safetyTimeout", default: AppConfig.StateDefaults.safetyTimeout)
         language = defaults.string(forKey: "language") ?? AppConfig.StateDefaults.language
-        refinementModel = defaults.string(forKey: "refinementModel") ?? AppConfig.StateDefaults.refinementModel
-        useSinglePass = defaults.bool(forKey: "useSinglePass", default: AppConfig.StateDefaults.useSinglePass)
         maxClipboardLength = defaults.integer(forKey: "maxClipboardLength", default: AppConfig.StateDefaults.maxClipboardLength)
         clipboardMaxAge = defaults.double(forKey: "clipboardMaxAge", default: AppConfig.StateDefaults.clipboardMaxAge)
         allowAppName = defaults.bool(forKey: "allowAppName", default: AppConfig.StateDefaults.allowAppName)
         allowWindowTitle = defaults.bool(forKey: "allowWindowTitle", default: AppConfig.StateDefaults.allowWindowTitle)
         allowClipboard = defaults.bool(forKey: "allowClipboard", default: AppConfig.StateDefaults.allowClipboard)
-        operatorEnabled = defaults.bool(forKey: "operatorEnabled", default: AppConfig.StateDefaults.operatorEnabled)
         showFloatingHUD = defaults.bool(forKey: "showFloatingHUD", default: AppConfig.StateDefaults.showFloatingHUD)
         showLiveTranscriptionPreview = defaults.bool(forKey: "showLiveTranscriptionPreview", default: AppConfig.StateDefaults.showLiveTranscriptionPreview)
         debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: AppConfig.StateDefaults.debuggingEnabled)
         saveRecordingsToDownloads = defaults.bool(forKey: "saveRecordingsToDownloads", default: AppConfig.StateDefaults.saveRecordingsToDownloads)
-        useFallbackProvider = defaults.bool(forKey: "useFallbackProvider", default: AppConfig.StateDefaults.useFallbackProvider)
-        fallbackModel = defaults.string(forKey: "fallbackModel") ?? AppConfig.StateDefaults.fallbackModel
         launchAtLogin = defaults.bool(forKey: "launchAtLogin", default: AppConfig.StateDefaults.launchAtLogin)
 
         // Load stats
@@ -889,25 +853,18 @@ class AppState: ObservableObject {
 
     func saveSettings() {
         let defaults = UserDefaults.standard
-        defaults.set(apiBaseURL, forKey: "apiBaseURL")
-        defaults.set(transcriptionModel, forKey: "transcriptionModel")
         defaults.set(contextEnabled, forKey: "contextEnabled")
         defaults.set(safetyTimeout, forKey: "safetyTimeout")
         defaults.set(language, forKey: "language")
-        defaults.set(refinementModel, forKey: "refinementModel")
-        defaults.set(useSinglePass, forKey: "useSinglePass")
         defaults.set(maxClipboardLength, forKey: "maxClipboardLength")
         defaults.set(clipboardMaxAge, forKey: "clipboardMaxAge")
         defaults.set(allowAppName, forKey: "allowAppName")
         defaults.set(allowWindowTitle, forKey: "allowWindowTitle")
         defaults.set(allowClipboard, forKey: "allowClipboard")
-        defaults.set(operatorEnabled, forKey: "operatorEnabled")
         defaults.set(showFloatingHUD, forKey: "showFloatingHUD")
         defaults.set(showLiveTranscriptionPreview, forKey: "showLiveTranscriptionPreview")
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")
         defaults.set(saveRecordingsToDownloads, forKey: "saveRecordingsToDownloads")
-        defaults.set(useFallbackProvider, forKey: "useFallbackProvider")
-        defaults.set(fallbackModel, forKey: "fallbackModel")
         defaults.set(launchAtLogin, forKey: "launchAtLogin")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")
         defaults.set(requestCount, forKey: "requestCount")
