@@ -36,6 +36,11 @@ public final class AudioEngineService: NSObject {
     public private(set) var currentAudioLevel: Float = -120
     public var logHandler: ((DebugLog) -> Void)?
 
+    /// Receives every converted target-format buffer while the engine runs
+    /// (pre-buffering and recording alike). Invoked on `processingQueue`; the
+    /// consumer must copy anything it keeps.
+    public var onConvertedBuffer: ((AVAudioPCMBuffer) -> Void)?
+
     public var isActivelyRecording: Bool {
         lock.lock()
         defer { lock.unlock() }
@@ -363,39 +368,6 @@ public final class AudioEngineService: NSObject {
         let value = maxObservedLevel
         lock.unlock()
         return value
-    }
-
-    /// Creates a copy of the current recording file for partial transcription
-    /// - Returns: URL of the copied file, or nil if not recording
-    public func createPartialRecordingCopy() -> URL? {
-        lock.lock()
-        guard isRecording, let writer = audioFileWriter else {
-            lock.unlock()
-            return nil
-        }
-        let currentURL = writer.outputURL
-        lock.unlock()
-
-        let tempURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension("wav")
-
-        do {
-            // We need to be careful here because the file is being written to.
-            // AVAudioFile doesn't always flush immediately.
-            // However, for partials, we can just try to copy it.
-            if FileManager.default.fileExists(atPath: currentURL.path) {
-                try FileManager.default.copyItem(at: currentURL, to: tempURL)
-                return tempURL
-            }
-        } catch {
-            logHandler?(DebugLog(
-                event: "Partial Copy Failed",
-                details: ["error": error.localizedDescription]
-            ))
-        }
-
-        return nil
     }
 
     /// Deletes a recording file
@@ -912,6 +884,8 @@ public final class AudioEngineService: NSObject {
         } catch {
             logOnceWriteError(event: "Audio File Write Failed", message: error.localizedDescription)
         }
+
+        onConvertedBuffer?(converted)
     }
 
     private func formatSignature(_ format: AVAudioFormat) -> String {

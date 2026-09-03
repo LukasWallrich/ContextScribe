@@ -24,7 +24,7 @@
 
 	<!-- System Requirements -->
 	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
+	<string>26.0</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 
@@ -39,6 +39,8 @@
 	<!-- Permissions -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>ContextScribe needs microphone access to transcribe your dictation.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>ContextScribe uses on-device speech recognition to transcribe your dictation. Audio never leaves this Mac.</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>ContextScribe needs automation access to paste transcribed text.</string>
 	<key>NSAccessibilityUsageDescription</key>
