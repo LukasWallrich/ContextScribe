@@ -207,6 +207,29 @@ final class InjectionServiceTests: XCTestCase {
         )
     }
 
+    func testRestoreKeepsANewerCopy() {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.contextscribe.test.newer-copy"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.setString("original", forType: .string)
+        let snapshot = InjectionService.snapshotPasteboard(pasteboard)
+
+        pasteboard.clearContents()
+        pasteboard.setString("dictated text", forType: .string)
+        let injected = pasteboard.changeCount
+
+        // The user copies something before the delayed restore runs.
+        pasteboard.clearContents()
+        pasteboard.setString("copied meanwhile", forType: .string)
+        InjectionService.restorePasteboard(pasteboard, from: snapshot, ifChangeCountIs: injected)
+        XCTAssertEqual(pasteboard.string(forType: .string), "copied meanwhile")
+
+        // Without a newer copy, the original comes back.
+        let current = pasteboard.changeCount
+        InjectionService.restorePasteboard(pasteboard, from: snapshot, ifChangeCountIs: current)
+        XCTAssertEqual(pasteboard.string(forType: .string), "original")
+    }
+
     // MARK: - Context Profile Tests
 
     func testInjectWithDifferentProfiles() {

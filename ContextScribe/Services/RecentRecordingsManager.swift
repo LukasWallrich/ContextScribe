@@ -83,6 +83,12 @@ public final class RecentRecordingsManager {
             return
         }
 
+        // One entry per audio file: a retry that fails again replaces its old entry, so evicting
+        // or removing one entry can never delete audio another entry still points to.
+        if let audioFilePath {
+            recordings.removeAll { $0.audioFilePath == audioFilePath }
+        }
+
         let recording = RecentRecording(text: text, modeName: modeName, audioFilePath: audioFilePath)
 
         // Add to front of array (most recent first)
@@ -143,7 +149,16 @@ public final class RecentRecordingsManager {
         try? FileManager.default.removeItem(atPath: path)
     }
 
-    /// Removes a specific recording by ID (used after successful retry).
+    /// Removes the entries for an audio file without deleting the file (a retry is about to read it).
+    public func removeRecordings(withAudioPath path: String) {
+        let before = recordings.count
+        recordings.removeAll { $0.audioFilePath == path }
+        guard recordings.count != before else { return }
+        saveRecordings()
+        onRecordingsChanged?(recordings)
+    }
+
+    /// Removes a specific recording by ID and deletes its audio file.
     public func removeRecording(_ id: UUID) {
         if let index = recordings.firstIndex(where: { $0.id == id }) {
             let recording = recordings.remove(at: index)

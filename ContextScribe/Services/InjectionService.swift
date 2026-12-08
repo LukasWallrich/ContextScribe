@@ -54,15 +54,24 @@ public final class InjectionService {
         // Set clipboard to refined text
         pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
+            Self.restorePasteboard(pasteboard, from: backup)
             throw InjectionError.clipboardBackupFailed
         }
+        // Our write's change count: if it moves on before the restore, someone copied something
+        // newer (the user or another app), and restoring the backup would erase it.
+        let injectedChangeCount = pasteboard.changeCount
 
         // Give clipboard time to be set
         usleep(10000) // 10ms
 
         // Simulate Cmd+V paste (skipped in dry-run / test mode)
         if !dryRun {
-            try simulatePaste()
+            do {
+                try simulatePaste()
+            } catch {
+                Self.restorePasteboard(pasteboard, from: backup, ifChangeCountIs: injectedChangeCount)
+                throw error
+            }
         }
 
         // Wait for paste to complete before restoring clipboard
@@ -71,7 +80,7 @@ public final class InjectionService {
 
         // Restore the original clipboard contents
         DispatchQueue.main.async {
-            Self.restorePasteboard(pasteboard, from: backup)
+            Self.restorePasteboard(pasteboard, from: backup, ifChangeCountIs: injectedChangeCount)
         }
     }
 
@@ -88,6 +97,12 @@ public final class InjectionService {
             }
             return copy
         }
+    }
+
+    /// Restores the snapshot only while the pasteboard still holds the injected text.
+    static func restorePasteboard(_ pasteboard: NSPasteboard, from items: [NSPasteboardItem], ifChangeCountIs expected: Int) {
+        guard pasteboard.changeCount == expected else { return }
+        restorePasteboard(pasteboard, from: items)
     }
 
     /// Restores a previously captured pasteboard snapshot, replacing current contents.

@@ -62,6 +62,13 @@ public final class DictationCoordinator: ObservableObject {
     // (cancelRecording), so it is guarded by a lock to make the signal race-free.
     private let cancellationLock = NSLock()
     private var _wasCancelled = false
+    /// Bumped by every cancel. Processing captures it at start, so a cancelled dictation stays
+    /// cancelled even after the next recording resets `wasCancelled`.
+    private var _cancelGeneration = 0
+    private var cancelGeneration: Int {
+        get { cancellationLock.lock(); defer { cancellationLock.unlock() }; return _cancelGeneration }
+        set { cancellationLock.lock(); _cancelGeneration = newValue; cancellationLock.unlock() }
+    }
     private var wasCancelled: Bool {
         get { cancellationLock.lock(); defer { cancellationLock.unlock() }; return _wasCancelled }
         set { cancellationLock.lock(); _wasCancelled = newValue; cancellationLock.unlock() }
@@ -78,6 +85,10 @@ public final class DictationCoordinator: ObservableObject {
     public var safetyTimeout: Double = 300.0
     public var apiBaseURL = AppConfig.API.defaultBaseURL {
         didSet {
+            // Settings sync re-assigns every value on any AppState change (including debug
+            // logs); only a real change may touch the service, or it would undo a fallback's
+            // temporary endpoint mid-request.
+            guard apiBaseURL != oldValue else { return }
             transcriptionService.baseURL = apiBaseURL
         }
     }
@@ -105,6 +116,18 @@ public final class DictationCoordinator: ObservableObject {
         }
     }
     public var localPostProcessing = AppConfig.StateDefaults.localPostProcessing
+    /// Local/cleanup choice captured when a recording starts, so toggling the menu mid-recording
+    /// cannot send audio recorded in local mode to a remote provider.
+    private var recordingRoute = ProcessingRoute(local: false, localCleanup: true)
+
+    private struct ProcessingRoute {
+        let local: Bool
+        let localCleanup: Bool
+    }
+
+    private var currentRoute: ProcessingRoute {
+        ProcessingRoute(local: useLocalTranscription, localCleanup: localPostProcessing)
+    }
     private let localTranscriptionService = LocalTranscriptionService()
     public var fallbackModel = ""
     public var clipboardMaxAge: TimeInterval = 600.0 {
@@ -240,7 +263,9 @@ public final class DictationCoordinator: ObservableObject {
             : AppConfig.Security.openAIKeychainAccountName
         let hasRequiredKey = keychain.hasAPIKey(forAccount: requiredAccount)
         let hasLegacyGeminiFallback = requiresGeminiKey &&
-            keychain.hasAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName)
+            ((try? keychain.loadAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName))
+                .flatMap { $0 }
+                .map(TranscriptionService.isLikelyGeminiKey) ?? false)
 
         if !useLocalTranscription && !hasRequiredKey && !hasLegacyGeminiFallback {
             lastError = "API key required"
@@ -283,6 +308,7 @@ public final class DictationCoordinator: ObservableObject {
 
             // Starting a new recording session — clear any previous cancellation marker
             wasCancelled = false
+            recordingRoute = currentRoute
 
             logHandler?(DebugLog(
                 event: "Recording Pre-Buffering Started",
@@ -376,6 +402,10 @@ public final class DictationCoordinator: ObservableObject {
         // Get duration before stopping
         let duration = Int(audioEngineService.getRecordingDuration())
 
+        // Route and cancel generation belong to this recording; a cancel from here on aborts it.
+        let route = recordingRoute
+        let generation = cancelGeneration
+
         // Stop recording with async completion. The completion runs on the audio engine's
         // background queue, so hop to the main thread before touching published/UI state.
         audioEngineService.stopRecording { [weak self] result in
@@ -419,9 +449,9 @@ public final class DictationCoordinator: ObservableObject {
                     return
                 }
 
-                // Process recording
+                // Process recording with the route chosen when recording started
                 Task {
-                    await self?.processRecording(audioURL: audioURL)
+                    await self?.processRecording(audioURL: audioURL, route: route, generation: generation)
                 }
 
             case .failure(let error):
@@ -439,6 +469,7 @@ public final class DictationCoordinator: ObservableObject {
 
         // Mark cancelled so background tasks can observe and bail early
         wasCancelled = true
+        cancelGeneration += 1
 
         if isRecording {
             isRecording = false
@@ -463,8 +494,10 @@ public final class DictationCoordinator: ObservableObject {
 
     // MARK: - Private Methods
 
-    private func processRecording(audioURL: URL) async {
+    private func processRecording(audioURL: URL, route processingRoute: ProcessingRoute, generation: Int? = nil) async {
         let startTime = Date()
+        let generation = generation ?? cancelGeneration
+        var wasCancelled: Bool { self.cancelGeneration != generation }
         await MainActor.run { isProcessing = true }
         var processingSucceeded = false
         // If user cancelled before processing started, abort now
@@ -490,7 +523,7 @@ public final class DictationCoordinator: ObservableObject {
                 // Only delete the source when it isn't the file being preserved for retry.
                 // On a repeated retry the source already lives in FailedRecordings, so
                 // saveAudioForRetry returns that same path and we must not delete it.
-                if savedPath != audioURL.path {
+                if let savedPath, savedPath != audioURL.path {
                     audioEngineService.deleteRecording(at: audioURL)
                 }
                 let modeName = modeOverride?.name ?? currentModeName
@@ -632,7 +665,7 @@ public final class DictationCoordinator: ObservableObject {
             let providerNeedsSinglePass = route.providerNeedsSinglePass
             let shouldUseSinglePass = route.shouldUseSinglePass
 
-            if useLocalTranscription {
+            if processingRoute.local {
                 // Nano's clean-mode transcript. Nano takes no vocabulary or context, so the
                 // optional cleanup pass (text only, never audio) applies vocabulary, context,
                 // snippets, Operator commands and mode rules.
@@ -649,7 +682,7 @@ public final class DictationCoordinator: ObservableObject {
                     ]
                 ))
 
-                if localPostProcessing && !wasCancelled {
+                if processingRoute.localCleanup && !wasCancelled {
                     onHUDStateChange?(.refining)
                     do {
                         refinedText = try await transcriptionService.refine(
@@ -721,6 +754,9 @@ public final class DictationCoordinator: ObservableObject {
 
             // Check if cancelled during refinement
             guard !wasCancelled else { return }
+            guard !refinedText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw TranscriptionService.TranscriptionError.apiError("The model returned no text")
+            }
 
             // Update stats (published — confine to main)
             let wordCount = refinedText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
@@ -762,7 +798,7 @@ public final class DictationCoordinator: ObservableObject {
         } catch {
             // Attempt fallback to alternative provider before giving up. Never in local
             // mode: the user chose offline processing, so audio must not be uploaded.
-            if !useLocalTranscription, let fallbackConfig = fallbackProviderConfig() {
+            if !processingRoute.local, !wasCancelled, let fallbackConfig = fallbackProviderConfig() {
                 logHandler?(DebugLog(
                     event: "Primary Provider Failed, Trying Fallback",
                     details: [
@@ -804,6 +840,9 @@ public final class DictationCoordinator: ObservableObject {
                     transcriptionService.baseURL = savedURL
 
                     guard !wasCancelled else { return }
+                    guard !fbText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                        throw TranscriptionService.TranscriptionError.apiError("The fallback model returned no text")
+                    }
 
                     let wordCount = fbText.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
                     await MainActor.run {
@@ -953,7 +992,7 @@ public final class DictationCoordinator: ObservableObject {
     private func startPartialTranscriptionTimer() {
         partialTranscriptionTimer?.invalidate()
         // The resident Nano helper answers a live update in ~0.1-0.2 s; remote calls are slower and billed.
-        let interval: TimeInterval = useLocalTranscription ? 0.5 : 4.0
+        let interval: TimeInterval = recordingRoute.local ? 0.5 : 4.0
         partialTranscriptionTimer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task {
                 await self?.performPartialTranscription()
@@ -969,7 +1008,7 @@ public final class DictationCoordinator: ObservableObject {
 
     private func performPartialTranscription() async {
         guard isRecording && !isPartialProcessing && !wasCancelled else { return }
-        if useLocalTranscription {
+        if recordingRoute.local {
             await performLocalPartialTranscription()
             return
         }
@@ -1113,8 +1152,12 @@ public final class DictationCoordinator: ObservableObject {
         }
 
         logHandler?(DebugLog(event: "Retry Started", details: ["file": audioURL.lastPathComponent]))
-        await MainActor.run { lastFailedAudioURL = nil }
-        await processRecording(audioURL: audioURL)
+        await MainActor.run {
+            lastFailedAudioURL = nil
+            // processRecording adds a fresh entry if this attempt fails too; keep the file.
+            RecentRecordingsManager.shared.removeRecordings(withAudioPath: audioURL.path)
+        }
+        await processRecording(audioURL: audioURL, route: currentRoute)
     }
 
     /// Retries processing a specific failed recording by its RecentRecording ID.
@@ -1133,9 +1176,10 @@ public final class DictationCoordinator: ObservableObject {
         }
 
         logHandler?(DebugLog(event: "Retry Started", details: ["file": audioURL.lastPathComponent]))
-        // Remove the failed recording entry before retrying (processRecording will add new one on success/failure)
-        await MainActor.run { RecentRecordingsManager.shared.removeRecording(id) }
-        await processRecording(audioURL: audioURL)
+        // Drop the failed entry but keep its audio: processRecording reads it, then deletes it on
+        // success or adds a fresh failed entry for it.
+        await MainActor.run { RecentRecordingsManager.shared.removeRecordings(withAudioPath: audioURL.path) }
+        await processRecording(audioURL: audioURL, route: currentRoute)
     }
 
     /// Sets a mode override for the current recording

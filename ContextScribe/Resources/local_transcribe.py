@@ -145,13 +145,7 @@ def reply(obj) -> None:
 def serve(model, idle_timeout: float) -> int:
     reply({"ready": True})
     live = None
-    while True:
-        readable, _, _ = select.select([sys.stdin], [], [], idle_timeout)
-        if not readable:
-            return 0  # idle: free the memory; the app restarts us on demand
-        line = sys.stdin.readline()
-        if not line:
-            return 0  # EOF: the app quit or closed the pipe
+    for line in request_lines(sys.stdin.fileno(), idle_timeout):
         if not line.strip():
             continue
         try:
@@ -167,6 +161,25 @@ def serve(model, idle_timeout: float) -> int:
             reply({"text": text})
         except Exception as exc:  # keep serving after a bad request
             reply({"error": f"{type(exc).__name__}: {exc}"})
+    return 0
+
+
+def request_lines(fd: int, idle_timeout: float):
+    """Yield request lines from a raw descriptor. Buffered readers (sys.stdin) can pull two
+    requests into memory at once, and select() would then wait on an empty pipe while the
+    second request sits unanswered. Stops on EOF (app quit) or when idle (frees memory)."""
+    buffer = b""
+    while True:
+        while b"\n" in buffer:
+            line, buffer = buffer.split(b"\n", 1)
+            yield line.decode("utf-8", "replace")
+        readable, _, _ = select.select([fd], [], [], idle_timeout)
+        if not readable:
+            return
+        chunk = os.read(fd, 65536)
+        if not chunk:
+            return
+        buffer += chunk
 
 
 def main() -> int:

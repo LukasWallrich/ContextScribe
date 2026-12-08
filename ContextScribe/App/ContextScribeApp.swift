@@ -399,6 +399,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                     self.fnRecordingStartedByHold = true
                     Task { @MainActor in
                         await self.coordinator?.startRecording()
+                        // Fn came up while startup was still running (permission prompt, slow
+                        // device): key-up's stop was a no-op then, so stop now.
+                        if !self.fnKeyIsDown, self.coordinator?.isRecording == true {
+                            self.coordinator?.stopRecording()
+                        }
                     }
                 }
                 fnHoldStartWorkItem = workItem
