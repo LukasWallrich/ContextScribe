@@ -51,6 +51,29 @@ final class TranscriptionServiceTests: XCTestCase {
         )
     }
 
+    func testReasoningEffortPerModel() {
+        XCTAssertEqual(TranscriptionService.reasoningEffort(for: "gemini-3-flash-preview"), "minimal")
+        XCTAssertEqual(TranscriptionService.reasoningEffort(for: "gemini-3.5-flash-lite"), "minimal")
+        XCTAssertNil(TranscriptionService.reasoningEffort(for: "gemini-2.5-flash-lite"))
+        XCTAssertEqual(TranscriptionService.reasoningEffort(for: "gpt-6-luna"), "none")
+        XCTAssertEqual(TranscriptionService.reasoningEffort(for: "gpt-5-nano"), "low")
+        XCTAssertNil(TranscriptionService.reasoningEffort(for: "gpt-audio-mini"))
+        XCTAssertNil(TranscriptionService.reasoningEffort(for: "gpt-4o-mini"))
+    }
+
+    func testKeywordsOnlyForGPTTranscribe() {
+        XCTAssertTrue(TranscriptionService.supportsKeywords(model: "gpt-transcribe"))
+        XCTAssertFalse(TranscriptionService.supportsKeywords(model: "whisper-1"))
+        XCTAssertFalse(TranscriptionService.supportsKeywords(model: "whisper-large-v3-turbo"))
+    }
+
+    func testMaxCompletionTokensModels() {
+        XCTAssertTrue(TranscriptionService.usesMaxCompletionTokens("gpt-6-luna"))
+        XCTAssertTrue(TranscriptionService.usesMaxCompletionTokens("gpt-5-mini"))
+        XCTAssertFalse(TranscriptionService.usesMaxCompletionTokens("gpt-4o-mini"))
+        XCTAssertFalse(TranscriptionService.usesMaxCompletionTokens("gemini-3-flash-preview"))
+    }
+
     func testSupportsOpenAISinglePass() {
         XCTAssertTrue(
             service.supportsOpenAISinglePass(

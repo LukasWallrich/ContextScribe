@@ -61,7 +61,8 @@ public final class TranscriptionService {
     public func transcribe(
         audioFile fileURL: URL,
         model: String = AppConfig.API.transcriptionModel,
-        language: String = "en"
+        language: String = "en",
+        keywords: [String] = []
     ) async throws -> String {
         let startTime = Date()
 
@@ -114,7 +115,8 @@ public final class TranscriptionService {
             fileURL: fileURL,
             boundary: boundary,
             model: model,
-            language: language
+            language: language,
+            keywords: Self.supportsKeywords(model: model) ? keywords : []
         )
         request.httpBody = httpBody
 
@@ -202,6 +204,29 @@ public final class TranscriptionService {
     public func supportsSinglePassAudioRefinement(model: String, baseURL: String) -> Bool {
         supportsGeminiSinglePass(model: model, baseURL: baseURL) ||
         supportsOpenAISinglePass(model: model, baseURL: baseURL)
+    }
+
+    /// Reasoning setting sent with chat requests. Dictation cleanup needs little or no
+    /// reasoning, and Gemini 3+ thinks by default: with no setting, gemini-3-flash-preview
+    /// took 4-10 s per clip versus ~1.2 s at "minimal" (2026-12-08 benchmark).
+    public static func reasoningEffort(for model: String) -> String? {
+        let name = model.lowercased()
+        if name.hasPrefix("gpt-6") { return "none" }      // gpt-6 rejects "minimal"
+        if name.hasPrefix("gpt-5") { return "low" }
+        if name.contains("gemini") && !name.contains("gemini-2") { return "minimal" }
+        return nil
+    }
+
+    /// gpt-transcribe accepts a `keywords[]` list; with the custom vocabulary passed this
+    /// way it spelled 14/15 domain terms correctly versus 6/15 without (2026-12-08 test).
+    public static func supportsKeywords(model: String) -> Bool {
+        model.lowercased().hasPrefix("gpt-transcribe")
+    }
+
+    /// OpenAI reasoning-era models reject `max_tokens` and need `max_completion_tokens`.
+    public static func usesMaxCompletionTokens(_ model: String) -> Bool {
+        let name = model.lowercased()
+        return name.hasPrefix("gpt-5") || name.hasPrefix("gpt-6")
     }
 
     /// Returns the keychain account slot expected for the current provider endpoint.
@@ -296,7 +321,7 @@ public final class TranscriptionService {
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let requestBody: [String: Any] = [
+        var requestBody: [String: Any] = [
             "model": model,
             "messages": [
                 [
@@ -321,6 +346,10 @@ public final class TranscriptionService {
                 ]
             ]
         ]
+
+        if let effort = Self.reasoningEffort(for: model) {
+            requestBody["reasoning_effort"] = effort
+        }
 
         request.httpBody = try JSONSerialization.data(withJSONObject: requestBody)
 
@@ -455,7 +484,7 @@ public final class TranscriptionService {
         // dictations mid-sentence for non-reasoning models. Reasoning models (gpt-5-*)
         // additionally need headroom for hidden reasoning tokens.
         // Estimate: ~1000 base + roughly 1 token per 3 chars of input.
-        let isReasoningModel = model.contains("gpt-5")
+        let isReasoningModel = Self.usesMaxCompletionTokens(model)
         let estimatedInputTokens = (systemPrompt.count + rawText.count) / 3
         let tokenLimit = 1000 + estimatedInputTokens
 
@@ -467,7 +496,7 @@ public final class TranscriptionService {
             ],
             maxTokens: isReasoningModel ? nil : tokenLimit,
             maxCompletionTokens: isReasoningModel ? tokenLimit : nil,
-            reasoningEffort: isReasoningModel ? "low" : nil
+            reasoningEffort: Self.reasoningEffort(for: model)
         )
 
         request.httpBody = try JSONEncoder().encode(requestBody)
@@ -609,9 +638,17 @@ public final class TranscriptionService {
         fileURL: URL,
         boundary: String,
         model: String,
-        language: String
+        language: String,
+        keywords: [String] = []
     ) throws -> Data {
         var body = Data()
+
+        // Custom vocabulary as recognition hints (gpt-transcribe `keywords[]`)
+        for keyword in keywords {
+            body.append("--\(boundary)\r\n")
+            body.append("Content-Disposition: form-data; name=\"keywords[]\"\r\n\r\n")
+            body.append("\(keyword)\r\n")
+        }
 
         // Add model field
         body.append("--\(boundary)\r\n")

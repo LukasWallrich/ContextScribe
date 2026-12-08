@@ -29,6 +29,12 @@ public struct AppConfig {
         public static let silenceDuration: Double = 2.0
     }
 
+    // MARK: - Local Transcription
+    public struct Local {
+        /// Seconds the Nano helper stays loaded after the last dictation (~1–2 GB resident).
+        public static let idleTimeout: TimeInterval = 600
+    }
+
     // MARK: - Context Settings
     public struct Context {
         public static let maxContextChars: Int = 5000
@@ -38,7 +44,12 @@ public struct AppConfig {
     public struct API {
         public static let defaultBaseURL = "https://api.openai.com/v1"
         public static let geminiOpenAIBaseURL = "https://generativelanguage.googleapis.com/v1beta/openai"
-        public static let transcriptionModel = "whisper-1"
+        // whisper-1 shuts down on 2027-02-26; gpt-transcribe is its replacement on the same endpoint.
+        public static let transcriptionModel = "gpt-transcribe"
+        // Refinement models OpenAI shut down on 2026-12-11; saved selections move to gpt-6-luna.
+        public static let retiredRefinementModels: Set<String> = ["gpt-5-nano", "gpt-5-mini"]
+        public static let retiredRefinementReplacement = "gpt-6-luna"
+        public static let retiredTranscriptionModels: Set<String> = ["whisper-1", "gpt-4o-transcribe", "gpt-4o-mini-transcribe"]
         public static let openAISinglePassModel = "gpt-audio-mini"
         public static let geminiSinglePassModel = "gemini-2.5-flash-lite"
         // Default refinement model. Kept in sync with StateDefaults.refinementModel, which is
@@ -152,6 +163,7 @@ public static func systemPrompt(
     - **Casing:** Fix capitalization (sentence starts, "I", proper nouns).
     - **Smart Disfluency Removal:** Silently remove "um," "uh," and stutters. Keep "you know" or "I mean" ONLY if they provide intentional emphasis.
     - **Artifacts:** Delete double words and stray transcription fragments.
+    - **Recognition Errors:** The input comes from a speech recogniser. Fix words that sound like what was said but make no sense in context (similar-sounding words split, merged or swapped), e.g. "a pre-print on archive" → "a preprint on arXiv".
 
     **CONSTRAINTS (The Edit Budget):**
     - **Preserve Meaning:** Never paraphrase or swap synonyms.
@@ -165,7 +177,8 @@ public static func systemPrompt(
 
     ### CANONICAL TOKENS (High-Precision Context)
     Scan `contextJSON` and `Additional Vocabulary` for identifiers (variables, functions, file names).
-    - **High Confidence:** Only replace a spoken phrase with a token from context if it is a clear near-homophone and fits the grammar.
+    - **Vocabulary Terms:** Recognisers often mishear these terms as common words or other names. When a word or phrase sounds like an `Additional Vocabulary` term and the term fits the context, write the term exactly as spelled there.
+    - **Context Tokens:** Only replace a spoken phrase with a token from `contextJSON` if it is a clear near-homophone and fits the grammar.
     - **Scope:** Canonicalize only technical identifiers and proper nouns.
     - **Tie-break:** If two different tokens could match, leave the user's spoken words as-is.
 
@@ -270,6 +283,9 @@ internal static func defaultFormattingRules(for profileName: String) -> String {
         public static let maxRecentRecordings: Int = 3
         public static let useFallbackProvider: Bool = false
         public static let fallbackModel: String = ""  // empty = auto-determine from primary
+        public static let useLocalTranscription: Bool = false
+        /// In local mode, send Nano's text (not audio) to the refinement model for cleanup.
+        public static let localPostProcessing: Bool = true
     }
 
     // MARK: - Helper Methods

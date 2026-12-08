@@ -1,26 +1,28 @@
-# ContextScribe - Reality Check
+# ContextScribe
 
-**Last Updated:** 2026-07-12
+macOS menu-bar dictation app (SwiftPM): Fn hold or double-tap → record → transcribe and refine with context → paste.
 
-## Status
-Alpha-quality but end-to-end dictation is present: Fn hold/double-tap → record → transcribe/refine → atomic paste with HUD feedback. Recording has been fragile; avoid risky refactors in the audio path.
+## Guardrails
+- Recording has been fragile. Treat `AudioEngineService` and `AudioFileWriter` as fixed infrastructure: build features on their existing API (e.g. read the recording file while it is written) and ask before changing the capture or conversion path.
+- `README.md` and this file describe current behaviour. `TESTING.md`, `implementation-plan.md` and `fixes.md` are historical (early-2026 plans and checklists); read them for background only.
 
-## Current Implementation (what the code actually does)
-- **App shell:** NSStatusItem menu bar app (`ContextScribeApp.swift`) with a still-static status icon, a Start/Stop Dictation menu item that tracks recording state, plus Settings / Quit, Fn hold-to-record + double-tap toggle, and a floating HUD near the cursor that shows recording/processing/success/error and allows mode override selection.
-- **Dictation pipeline:** `DictationCoordinator` orchestrates recording via `AudioEngineService` (16kHz mono WAV/PCM), polls levels for the HUD waveform, and uses `AudioLevelMonitor` for inactivity handling (prompt after ~30s silence, stop after ~40s). The safety-timeout slider is wired: the coordinator pushes its value into `AudioLevelMonitor.setSafetyTimeout`, and 0 disables the timeout ("No Limit").
-- **Accumulation mode:** Triple-tap Fn (or the menu toggle) enables accumulation via `AccumulationManager`; while active, refined dictations collect in a buffer instead of pasting immediately, and the buffer can be released to the clipboard as a single block.
-- **Context & modes:** `ContextManagerService` collects (optionally) clipboard, window title, app name, and bundle ID; clipboard is truncated to the configured max (default 5000). `ModeManager` holds built-in Standard/Email/Code/Chat plus custom modes, used for prompt rules and HUD override.
-- **AI calls:** `TranscriptionService` hits `audio/transcriptions` (default `whisper-1`, user-configurable) then `chat/completions` with `AppConfig.systemPrompt`; the default refinement model is `gemini-2.5-flash-lite` (user-configurable), which also enables a single-pass audio+refinement path. API key is stored/retrieved via `KeychainService`. Refinement falls back to raw text on API errors.
-- **Injection & UX:** `InjectionService` performs atomic clipboard backup → Cmd+V paste → restore with a configurable paste delay. HUD auto-hides after success/error. Usage stats (audio seconds, request count) update from the coordinator and persist via `UserDefaults`.
-- **Settings UI:** Tabs for Dictation (language and input device picker), Modes (full `ModeConfiguration` editor + bundle ID associations), Account & API (key entry, model picker, usage stats), Context & Privacy (context enable toggle, safety timeout slider, allowed data source toggles, clipboard limit), General (launch at login via `SMAppService`, hotkey display, HUD toggle, reset), and Debugging (enable flag + live log viewer).
+## Routing
+`DictationCoordinator.processRecording` picks one route per dictation:
+- **One-pass**: audio plus prompt in a single `chat/completions` call (Gemini audio models; `shouldUseSinglePass`).
+- **Two-step**: `audio/transcriptions` (default `gpt-transcribe`; custom vocabulary goes as `keywords[]`), then `TranscriptionService.refine()` with `AppConfig.systemPrompt`. Refinement errors fall back to the raw text.
+- **Local**: Cohere Transcribe 2 Nano on-device (below), then optionally `refine()`. Local mode never uses the fallback provider, so audio stays on the Mac.
 
-## TODO / Gaps
-- The status-bar icon itself still does not change with recording/processing state; only the menu item text (Start/Stop Dictation) reflects state.
-- Launch-at-login uses `SMAppService.mainApp` only; if a helper target is required, add it and adjust entitlements.
+## Settings plumbing
+A new setting touches five places: `AppConfig.StateDefaults`; `AppState` (`@Published`, `loadSettings`, `saveSettings`); both coordinator sync blocks in `ContextScribeApp` (initial setup and the `objectWillChange` sink); and `SettingsView.resetSettings`. When a model is retired, add it to `AppConfig.API.retiredTranscriptionModels` / `retiredRefinementModels` so stored choices migrate on load.
 
-## File Pointers
-- App lifecycle and hotkey/HUD wiring: `ContextScribe/App/ContextScribeApp.swift`
-- Services: `ContextScribe/Services/*.swift` (audio engine, context, transcription/refinement, injection, permissions, launch at login)
-- Models & modes: `ContextScribe/Models/*.swift` (AppConfig, ModeConfiguration/ModeManager, ContextData, DictationProfile, DebugLog)
-- UI: `ContextScribe/Views/*.swift` (Settings + Modes editor, FloatingHUD)
-- Tests: `ContextScribeTests/*.swift`
+## Model request tuning
+`TranscriptionService.reasoningEffort(for:)` sends `minimal` for Gemini 3+ (without it, gemini-3-flash-preview took 4–10 s per clip instead of ~1.2 s), `none` for gpt-6-*, `low` for gpt-5-*. gpt-5/6 need `max_completion_tokens`. Default refinement model: `gemini-2.5-flash-lite`.
+
+## Local mode
+- `LocalTranscriptionService` keeps one helper running: `uv run --script Resources/local_transcribe.py --serve`, JSON lines over stdin/stdout, MLX, `transcript_mode="clean"`. `startRecording` calls `prepare()` so the model loads while the user speaks. The helper exits after `AppConfig.Local.idleTimeout` (600 s) or on stdin EOF (app quit) and restarts on demand: cold ~0.8 s, warm ~0.1 s.
+- Nano accepts no vocabulary or prompt (its context slot made results worse), so `localPostProcessing` ("AI Cleanup", default on) sends the text, never audio, through `refine()`.
+- Live preview: every 0.5 s the coordinator sends `{"live": <recording filename>}` with the path of the WAV still being written; the helper reads PCM past the stale RIFF sizes. It commits text at pauses ≥0.8 s (energy VAD, after Simon Willison's Transcribe 2 live mode; forced cut after 20 s) and re-transcribes only the open phrase. Previews return "" until the model is loaded, and the pasted text always comes from a full-file pass.
+
+## Build and test
+- `./build.sh` builds and signs `ContextScribe.app` in the repo root; `release.sh <version>` zips a release. `build.sh` selects the Xcode toolchain (`#Preview` macros fail under Command Line Tools) and strips the restricted `com.apple.developer.login-item` entitlement, without which macOS SIGKILLs the app at launch.
+- Tests: `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test`. Add `CONTEXTSCRIBE_LOCAL_ASR_TEST=1` to run the real Nano model end to end (needs uv and the cached model).

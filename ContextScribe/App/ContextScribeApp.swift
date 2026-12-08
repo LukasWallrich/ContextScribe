@@ -92,7 +92,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 // Keep the menu's Start/Stop Dictation item in sync with recording state.
                 // This fires on every state transition (recording start, stop, success, etc.)
                 // on the main thread, independent of whether the HUD is enabled.
-                self.setupMenu()
+                // Live-preview text updates (several per second) leave the menu alone.
+                if case .recording(_, _, let partialText) = state, partialText != nil {
+                } else {
+                    self.setupMenu()
+                }
 
                 // Update HUD if enabled
                 let appState = self.appState
@@ -290,6 +294,37 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
         menu.addItem(NSMenuItem.separator())
 
+        // Local transcription and its optional AI cleanup pass. setupMenu always runs on
+        // the main thread, where AppState lives.
+        let (localOn, cleanupOn, cleanupModel) = MainActor.assumeIsolated {
+            (appState?.useLocalTranscription == true,
+             appState?.localPostProcessing == true,
+             appState?.refinementModel ?? "refinement model")
+        }
+        let localItem = NSMenuItem(
+            title: "Transcribe Locally (Nano)",
+            action: #selector(toggleLocalTranscription),
+            keyEquivalent: ""
+        )
+        localItem.state = localOn ? .on : .off
+        localItem.toolTip = "Transcribe on this Mac with Cohere Transcribe 2 Nano; audio never leaves the Mac"
+        menu.addItem(localItem)
+
+        let cleanupItem = NSMenuItem(
+            title: "AI Cleanup (\(cleanupModel))",
+            action: localOn ? #selector(toggleLocalPostProcessing) : nil,
+            keyEquivalent: ""
+        )
+        cleanupItem.state = (localOn && cleanupOn) ? .on : .off
+        cleanupItem.indentationLevel = 1
+        cleanupItem.toolTip = localOn
+            ? "Send the local transcript text (not audio) for vocabulary, punctuation and mode fixes"
+            : "Available when transcribing locally"
+        menu.addItem(cleanupItem)
+        menuLocalSnapshot = (localOn, cleanupOn, cleanupModel)
+
+        menu.addItem(NSMenuItem.separator())
+
         // Record action — reflects live recording state and toggles it.
         let isRecording = coordinator?.isRecording == true
         menu.addItem(NSMenuItem(
@@ -439,6 +474,32 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     /// Starts or stops dictation. Backs the menu item, which flips between
     /// "Start Dictation" and "Stop Dictation" to match `coordinator.isRecording`.
+    @MainActor @objc func toggleLocalTranscription() {
+        guard let appState else { return }
+        appState.useLocalTranscription.toggle()
+        appState.saveSettings()
+        setupMenu()
+    }
+
+    @MainActor @objc func toggleLocalPostProcessing() {
+        guard let appState else { return }
+        appState.localPostProcessing.toggle()
+        appState.saveSettings()
+        setupMenu()
+    }
+
+    /// Menu state last rendered for the local-mode items, so settings-window changes
+    /// rebuild the menu only when these values actually change.
+    private var menuLocalSnapshot: (Bool, Bool, String)?
+
+    @MainActor
+    private func refreshMenuIfLocalSettingsChanged(_ state: AppState) {
+        let current = (state.useLocalTranscription, state.localPostProcessing, state.refinementModel)
+        // Compare with what setupMenu rendered (it substitutes a label for an empty model).
+        if let last = menuLocalSnapshot, last == current { return }
+        setupMenu()
+    }
+
     @objc func toggleDictation() {
         toggleRecording()
     }
@@ -606,6 +667,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.snippetManager = state.snippetManager
         coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
         coordinator.useFallbackProvider = state.useFallbackProvider
+        coordinator.useLocalTranscription = state.useLocalTranscription
+        coordinator.localPostProcessing = state.localPostProcessing
         coordinator.fallbackModel = state.fallbackModel
         coordinator.selectedInputDeviceID = state.selectedInputDeviceID
         coordinator.logHandler = { [weak state] log in
@@ -675,8 +738,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 self.coordinator?.allowedContextSources = state.allowedContextSources
                 self.coordinator?.saveRecordingsToDownloads = state.saveRecordingsToDownloads
                 self.coordinator?.useFallbackProvider = state.useFallbackProvider
+                self.coordinator?.useLocalTranscription = state.useLocalTranscription
+                self.coordinator?.localPostProcessing = state.localPostProcessing
                 self.coordinator?.fallbackModel = state.fallbackModel
                 self.coordinator?.selectedInputDeviceID = state.selectedInputDeviceID
+                self.refreshMenuIfLocalSettingsChanged(state)
             }
         }.store(in: &cancellables)
     }
@@ -738,6 +804,8 @@ class AppState: ObservableObject {
     }
     @Published var saveRecordingsToDownloads = false
     @Published var useFallbackProvider = AppConfig.StateDefaults.useFallbackProvider
+    @Published var useLocalTranscription = AppConfig.StateDefaults.useLocalTranscription
+    @Published var localPostProcessing = AppConfig.StateDefaults.localPostProcessing
     @Published var fallbackModel = AppConfig.StateDefaults.fallbackModel
     @Published var debugLogs: [DebugLog] = []
     @Published var audioInputDevices: [AudioInputDevice] = []
@@ -842,6 +910,7 @@ class AppState: ObservableObject {
     }
 
     var isLiveTranscriptionPreviewAvailable: Bool {
+        if useLocalTranscription { return true }
         let supportsTwoStep = routingProbe.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL)
         return supportsTwoStep && !isSinglePassRouteActive
     }
@@ -850,10 +919,16 @@ class AppState: ObservableObject {
         let defaults = UserDefaults.standard
         apiBaseURL = defaults.string(forKey: "apiBaseURL") ?? AppConfig.StateDefaults.apiBaseURL
         transcriptionModel = defaults.string(forKey: "transcriptionModel") ?? AppConfig.StateDefaults.transcriptionModel
+        if AppConfig.API.retiredTranscriptionModels.contains(transcriptionModel) {
+            transcriptionModel = AppConfig.StateDefaults.transcriptionModel
+        }
         contextEnabled = defaults.bool(forKey: "contextEnabled", default: AppConfig.StateDefaults.contextEnabled)
         safetyTimeout = defaults.double(forKey: "safetyTimeout", default: AppConfig.StateDefaults.safetyTimeout)
         language = defaults.string(forKey: "language") ?? AppConfig.StateDefaults.language
         refinementModel = defaults.string(forKey: "refinementModel") ?? AppConfig.StateDefaults.refinementModel
+        if AppConfig.API.retiredRefinementModels.contains(refinementModel) {
+            refinementModel = AppConfig.API.retiredRefinementReplacement
+        }
         useSinglePass = defaults.bool(forKey: "useSinglePass", default: AppConfig.StateDefaults.useSinglePass)
         maxClipboardLength = defaults.integer(forKey: "maxClipboardLength", default: AppConfig.StateDefaults.maxClipboardLength)
         clipboardMaxAge = defaults.double(forKey: "clipboardMaxAge", default: AppConfig.StateDefaults.clipboardMaxAge)
@@ -866,6 +941,8 @@ class AppState: ObservableObject {
         debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: AppConfig.StateDefaults.debuggingEnabled)
         saveRecordingsToDownloads = defaults.bool(forKey: "saveRecordingsToDownloads", default: AppConfig.StateDefaults.saveRecordingsToDownloads)
         useFallbackProvider = defaults.bool(forKey: "useFallbackProvider", default: AppConfig.StateDefaults.useFallbackProvider)
+        useLocalTranscription = defaults.bool(forKey: "useLocalTranscription", default: AppConfig.StateDefaults.useLocalTranscription)
+        localPostProcessing = defaults.bool(forKey: "localPostProcessing", default: AppConfig.StateDefaults.localPostProcessing)
         fallbackModel = defaults.string(forKey: "fallbackModel") ?? AppConfig.StateDefaults.fallbackModel
         launchAtLogin = defaults.bool(forKey: "launchAtLogin", default: AppConfig.StateDefaults.launchAtLogin)
 
@@ -907,6 +984,8 @@ class AppState: ObservableObject {
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")
         defaults.set(saveRecordingsToDownloads, forKey: "saveRecordingsToDownloads")
         defaults.set(useFallbackProvider, forKey: "useFallbackProvider")
+        defaults.set(useLocalTranscription, forKey: "useLocalTranscription")
+        defaults.set(localPostProcessing, forKey: "localPostProcessing")
         defaults.set(fallbackModel, forKey: "fallbackModel")
         defaults.set(launchAtLogin, forKey: "launchAtLogin")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")

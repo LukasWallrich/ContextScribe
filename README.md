@@ -18,8 +18,9 @@ ContextScribe is a menu bar application that transforms your voice into perfectl
 ### Key Features
 
 - **Inactivity Handling** - Prompt after ~30s silence; auto-stop after ~40s
-- **AI Transcription** - OpenAI Whisper or Gemini single-pass audio processing (configurable)
-- **Context-Aware Refinement** - AI models (default `gpt-5-nano` or `gemini-2.5-flash-lite`) with clipboard & window awareness
+- **AI Transcription** - OpenAI `gpt-transcribe` (custom vocabulary sent as keywords) or Gemini single-pass audio processing (configurable)
+- **Local Transcription** - Optional on-device mode with Cohere Transcribe 2 Nano, a live transcript in the HUD while you speak, and an AI Cleanup toggle in the menu bar
+- **Context-Aware Refinement** - AI models (default `gemini-2.5-flash-lite`; `gpt-6-luna` for OpenAI) with clipboard & window awareness
 - **Custom Modes** - Built-in profiles for Email, Code, Chat, and Standard, plus a full mode editor for custom modes with bundle ID associations
 - **Text Snippets** - Create vocabulary snippets that expand when you say "Insert [name]" or "Paste [name]"
 - **Multi-Provider Support** - Works with OpenAI and Gemini APIs, with automatic provider fallback
@@ -140,7 +141,7 @@ Click the microphone icon to access:
 
 #### 3. Account & API
 - **API Key** - OpenAI or Gemini key (stored in Keychain, per provider)
-- **Refinement Model** - Configurable (default `gpt-5-nano` for OpenAI, `gemini-2.5-flash-lite` for Gemini)
+- **Refinement Model** - Configurable (default `gemini-2.5-flash-lite`; `gpt-6-luna` for OpenAI)
 - **Usage Statistics**
   - Audio Processed: Total recording time
   - Requests: API call count
@@ -246,8 +247,8 @@ OPENAI_API_KEY=sk-... swift test
 
 ### API Configuration
 
-- **Transcription Model:** `whisper-1` by default (configurable in Settings)
-- **Refinement Model:** `gpt-5-nano` or `gemini-2.5-flash-lite` by default (configurable in Settings)
+- **Transcription Model:** `gpt-transcribe` by default (configurable in Settings)
+- **Refinement Model:** `gemini-2.5-flash-lite` by default, or `gpt-6-luna` for OpenAI (configurable in Settings)
 - **Audio Format:** WAV (16kHz, mono, PCM)
 - **Inactivity Handling:** prompt after ~30s silence; auto-stop after ~40s
 - **Safety Timeout:** currently 300s (5 min) via `AppConfig.Audio.safetyTimeoutSeconds` (Settings wiring WIP)
@@ -299,13 +300,13 @@ ContextScribe does **NOT** collect or transmit any telemetry, analytics, or usag
 A: Fn is ergonomic (thumb press) and rarely used for dictation-length holds. Custom hotkeys coming in v0.2, and you can now double-tap Fn to latch recording without holding.
 
 **Q: Does it work offline?**
-A: No, v0.1 requires internet for API calls. Offline mode planned for a future release.
+A: Yes, with **Local Transcription** (menu bar → "Transcribe Locally (Nano)", or Settings → Account & API). It runs Cohere Transcribe 2 Nano (450M parameters, Apache 2.0) on Apple silicon through [mlx-audio](https://github.com/Blaizzy/mlx-audio); audio never leaves the Mac. With **AI Cleanup** on (default), the transcript text is sent to your refinement model to apply custom vocabulary, context, snippets and mode rules; switch it off in the menu for fully offline use (punctuated, fillers removed, no vocabulary). The HUD shows a live local transcript while you speak, updated twice a second. Needs [uv](https://docs.astral.sh/uv/); the first use downloads about 0.9 GB, and the model stays loaded for 10 minutes after the last dictation (~1–2 GB).
 
 **Q: How much does it cost to use?**
 A: Costs depend on the transcription/refinement models you select. See your provider's pricing for the models you use.
 
 **Q: What languages are supported?**
-A: Language support depends on the transcription model you select (default `whisper-1`). Select in Settings > Dictation.
+A: Language support depends on the transcription model you select (default `gpt-transcribe`). Select in Settings > Dictation.
 
 ---
 
@@ -319,5 +320,5 @@ Built with:
 
 ---
 
-**Last Updated:** 2026-03-07
+**Last Updated:** 2026-12-08
 **Build:** v0.1.0 (1)
