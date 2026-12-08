@@ -1029,28 +1029,7 @@ struct GeneralSettingsView: View {
         } catch {
             launchAtLoginMessage = error.localizedDescription
         }
-        appState.contextEnabled = AppConfig.StateDefaults.contextEnabled
-        appState.operatorEnabled = AppConfig.StateDefaults.operatorEnabled
-        appState.safetyTimeout = AppConfig.StateDefaults.safetyTimeout
-        appState.language = AppConfig.StateDefaults.language
-        appState.refinementModel = AppConfig.StateDefaults.refinementModel
-        appState.maxClipboardLength = AppConfig.StateDefaults.maxClipboardLength
-        appState.clipboardMaxAge = AppConfig.StateDefaults.clipboardMaxAge
-        appState.allowAppName = AppConfig.StateDefaults.allowAppName
-        appState.allowWindowTitle = AppConfig.StateDefaults.allowWindowTitle
-        appState.allowClipboard = AppConfig.StateDefaults.allowClipboard
-        appState.showFloatingHUD = AppConfig.StateDefaults.showFloatingHUD
-        appState.showLiveTranscriptionPreview = AppConfig.StateDefaults.showLiveTranscriptionPreview
-        appState.launchAtLogin = AppConfig.StateDefaults.launchAtLogin
-        appState.debuggingEnabled = AppConfig.StateDefaults.debuggingEnabled
-        appState.saveRecordingsToDownloads = AppConfig.StateDefaults.saveRecordingsToDownloads
-        appState.useLocalTranscription = AppConfig.StateDefaults.useLocalTranscription
-        appState.localPostProcessing = AppConfig.StateDefaults.localPostProcessing
-        appState.selectedInputDeviceID = nil
-        // Reset modes to defaults
-        appState.modeManager.modes = ModeConfiguration.defaultModes
-        appState.modeManager.saveModes()
-        appState.saveSettings()
+        appState.resetToDefaults()
     }
 
     private func refreshLaunchAtLoginMessage() {

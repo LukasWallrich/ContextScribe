@@ -4,7 +4,6 @@ macOS menu-bar dictation app (SwiftPM): Fn hold or double-tap → record → tra
 
 ## Guardrails
 - Recording has been fragile. Treat `AudioEngineService` and `AudioFileWriter` as fixed infrastructure: build features on their existing API (e.g. read the recording file while it is written) and ask before changing the capture or conversion path.
-- `README.md` and this file describe current behaviour. `TESTING.md`, `implementation-plan.md` and `fixes.md` are historical (early-2026 plans and checklists); read them for background only.
 
 ## Routing
 `DictationCoordinator.processRecording` picks one route per dictation:
@@ -13,7 +12,7 @@ macOS menu-bar dictation app (SwiftPM): Fn hold or double-tap → record → tra
 - **Local**: Cohere Transcribe 2 Nano on-device (below), then optionally `refine()`. Local mode never uses the fallback provider, so audio stays on the Mac.
 
 ## Settings plumbing
-A new setting touches five places: `AppConfig.StateDefaults`; `AppState` (`@Published`, `loadSettings`, `saveSettings`); both coordinator sync blocks in `ContextScribeApp` (initial setup and the `objectWillChange` sink); and `SettingsView.resetSettings`. When a model is retired, add it to `AppConfig.API.retiredTranscriptionModels` / `retiredRefinementModels` so stored choices migrate on load.
+A new setting touches three places: its default in `AppConfig.StateDefaults`; `AppState` (`@Published` property, `loadSettings`, `saveSettings`, `resetToDefaults`); and, if the dictation pipeline reads it, `AppDelegate.syncSettings(from:to:)`, which runs at startup and on every settings change. When a model is retired, add it to `AppConfig.API.retiredTranscriptionModels` / `retiredRefinementModels` so stored choices migrate on load.
 
 ## Model request tuning
 `TranscriptionService.reasoningEffort(for:)` sends `minimal` for Gemini 3+ (without it, gemini-3-flash-preview took 4–10 s per clip instead of ~1.2 s), `none` for gpt-6-*, `low` for gpt-5-*. gpt-5/6 need `max_completion_tokens`. Default refinement model: `gemini-2.5-flash-lite`.
