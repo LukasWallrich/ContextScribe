@@ -97,6 +97,15 @@ public final class DictationCoordinator: ObservableObject {
     }
     public var saveRecordingsToDownloads = false
     public var useFallbackProvider = false
+    /// Cohere Transcribe 2 Nano on this Mac. Audio never leaves the Mac; with
+    /// `localPostProcessing` on, the transcript text is cleaned up by `refinementModel`.
+    public var useLocalTranscription = false {
+        didSet {
+            if oldValue && !useLocalTranscription { localTranscriptionService.shutdown() }
+        }
+    }
+    public var localPostProcessing = AppConfig.StateDefaults.localPostProcessing
+    private let localTranscriptionService = LocalTranscriptionService()
     public var fallbackModel = ""
     public var clipboardMaxAge: TimeInterval = 600.0 {
         didSet {
@@ -126,6 +135,7 @@ public final class DictationCoordinator: ObservableObject {
     public var logHandler: ((DebugLog) -> Void)? {
         didSet {
             transcriptionService.logHandler = logHandler
+            localTranscriptionService.logHandler = logHandler
             audioEngineService.logHandler = logHandler
         }
     }
@@ -203,13 +213,14 @@ public final class DictationCoordinator: ObservableObject {
         }
 
         // Check for API key presence before starting recording and notify user if missing
+        // (local transcription needs neither a key nor a compatible remote model).
         let keychain = KeychainService()
         let route = singlePassRoutingState()
         let providerNeedsSinglePass = route.providerNeedsSinglePass
         let singlePassModelCapable = route.singlePassModelCapable
         let shouldUseSinglePass = route.shouldUseSinglePass
 
-        if providerNeedsSinglePass && !singlePassModelCapable {
+        if !useLocalTranscription && providerNeedsSinglePass && !singlePassModelCapable {
             lastError = "Single-pass model required for this provider"
             logHandler?(DebugLog(
                 event: "Recording Blocked",
@@ -231,7 +242,7 @@ public final class DictationCoordinator: ObservableObject {
         let hasLegacyGeminiFallback = requiresGeminiKey &&
             keychain.hasAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName)
 
-        if !hasRequiredKey && !hasLegacyGeminiFallback {
+        if !useLocalTranscription && !hasRequiredKey && !hasLegacyGeminiFallback {
             lastError = "API key required"
             logHandler?(DebugLog(event: "Recording Blocked", details: ["error": "No API key in keychain"]))
             let providerName = requiresGeminiKey ? "Gemini" : "OpenAI-compatible"
@@ -241,6 +252,11 @@ public final class DictationCoordinator: ObservableObject {
             )
             onHUDStateChange?(.error(message: "Add API key"))
             return
+        }
+
+        // Load the local model while the user speaks (no-op if the helper is already up).
+        if useLocalTranscription {
+            localTranscriptionService.prepare()
         }
 
         do {
@@ -306,8 +322,8 @@ public final class DictationCoordinator: ObservableObject {
             currentPartialText = nil
             isPartialProcessing = false
 
-            // Start partial transcription only for two-step routing when preview is enabled.
-            if showLiveTranscriptionPreview && !shouldUseSinglePass {
+            // Start partial transcription for local or two-step routing when preview is enabled.
+            if showLiveTranscriptionPreview && (useLocalTranscription || !shouldUseSinglePass) {
                 startPartialTranscriptionTimer()
             }
 
@@ -577,7 +593,8 @@ public final class DictationCoordinator: ObservableObject {
                 let rawText = try await transcriptionService.transcribe(
                     audioFile: audioURL,
                     model: transcriptionModel,
-                    language: String(language.prefix(2)).lowercased()
+                    language: String(language.prefix(2)).lowercased(),
+                    keywords: vocabularyManager.map { Array($0.words).sorted() } ?? []
                 )
 
                 guard !wasCancelled else { return (rawText, false) }
@@ -615,13 +632,57 @@ public final class DictationCoordinator: ObservableObject {
             let providerNeedsSinglePass = route.providerNeedsSinglePass
             let shouldUseSinglePass = route.shouldUseSinglePass
 
-            if providerNeedsSinglePass && !singlePassModelCapable {
+            if useLocalTranscription {
+                // Nano's clean-mode transcript. Nano takes no vocabulary or context, so the
+                // optional cleanup pass (text only, never audio) applies vocabulary, context,
+                // snippets, Operator commands and mode rules.
+                let localStart = Date()
+                let localText = try await localTranscriptionService.transcribe(
+                    audioFile: audioURL,
+                    language: language
+                )
+                logHandler?(DebugLog(
+                    event: "Local Transcription Completed",
+                    details: [
+                        "model": LocalTranscriptionService.modelName,
+                        "duration": String(format: "%.2fs", Date().timeIntervalSince(localStart))
+                    ]
+                ))
+
+                if localPostProcessing && !wasCancelled {
+                    onHUDStateChange?(.refining)
+                    do {
+                        refinedText = try await transcriptionService.refine(
+                            rawText: localText,
+                            context: context,
+                            model: refinementModel,
+                            language: language,
+                            customFormattingRules: customFormattingRules,
+                            customVocabulary: customVocabulary,
+                            snippetExpansionRules: snippetRules,
+                            operatorEnabled: operatorEnabled
+                        )
+                        refinementFailed = false
+                    } catch {
+                        logHandler?(DebugLog(
+                            event: "Refinement Fallback",
+                            details: [
+                                "reason": "Cleanup of local transcript failed, using Nano text",
+                                "error": error.localizedDescription
+                            ]
+                        ))
+                        refinedText = localText
+                        refinementFailed = true
+                    }
+                } else {
+                    refinedText = localText
+                    refinementFailed = false
+                }
+            } else if providerNeedsSinglePass && !singlePassModelCapable {
                 throw TranscriptionService.TranscriptionError.apiError(
                     "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable single-pass mode in Settings → Account & API and choose a compatible audio model, or switch to an OpenAI-compatible transcription endpoint."
                 )
-            }
-
-            if shouldUseSinglePass {
+            } else if shouldUseSinglePass {
                 do {
                     refinedText = try await transcriptionService.transcribeAndRefineSinglePassAudio(
                         audioFile: audioURL,
@@ -699,8 +760,9 @@ public final class DictationCoordinator: ObservableObject {
             await MainActor.run { lastError = nil }
 
         } catch {
-            // Attempt fallback to alternative provider before giving up
-            if let fallbackConfig = fallbackProviderConfig() {
+            // Attempt fallback to alternative provider before giving up. Never in local
+            // mode: the user chose offline processing, so audio must not be uploaded.
+            if !useLocalTranscription, let fallbackConfig = fallbackProviderConfig() {
                 logHandler?(DebugLog(
                     event: "Primary Provider Failed, Trying Fallback",
                     details: [
@@ -890,7 +952,9 @@ public final class DictationCoordinator: ObservableObject {
 
     private func startPartialTranscriptionTimer() {
         partialTranscriptionTimer?.invalidate()
-        partialTranscriptionTimer = Timer(timeInterval: 4.0, repeats: true) { [weak self] _ in
+        // The resident Nano helper answers a live update in ~0.1-0.2 s; remote calls are slower and billed.
+        let interval: TimeInterval = useLocalTranscription ? 0.5 : 4.0
+        partialTranscriptionTimer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
             Task {
                 await self?.performPartialTranscription()
             }
@@ -905,6 +969,10 @@ public final class DictationCoordinator: ObservableObject {
 
     private func performPartialTranscription() async {
         guard isRecording && !isPartialProcessing && !wasCancelled else { return }
+        if useLocalTranscription {
+            await performLocalPartialTranscription()
+            return
+        }
         guard transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL) else { return }
 
         // Don't start if we're already processing a partial
@@ -926,19 +994,7 @@ public final class DictationCoordinator: ObservableObject {
                 language: String(language.prefix(2)).lowercased()
             )
 
-            if !text.isEmpty {
-                // Ensure user hasn't cancelled while the transcription ran
-                guard isRecording && !wasCancelled else { return }
-
-                currentPartialText = text
-                // Update HUD with partial text
-                let availableModeNames = modeManager?.modes.map { $0.name } ?? []
-                onHUDStateChange?(.recording(
-                    profile: currentModeName,
-                    availableModes: availableModeNames,
-                    partialText: text
-                ))
-            }
+            showPartialText(text)
         } catch {
             // Silently ignore partial errors to not interrupt recording
             logHandler?(DebugLog(
@@ -946,6 +1002,39 @@ public final class DictationCoordinator: ObservableObject {
                 details: ["error": error.localizedDescription]
             ))
         }
+    }
+
+    /// Reads the recording file as it grows (no copy); the helper commits text at pauses,
+    /// so each update only re-transcribes the phrase in progress.
+    private func performLocalPartialTranscription() async {
+        guard let recordingURL = currentRecordingURL else { return }
+        isPartialProcessing = true
+        defer { isPartialProcessing = false }
+        do {
+            let text = try await localTranscriptionService.transcribeLive(
+                recording: recordingURL,
+                session: recordingURL.lastPathComponent,
+                language: language
+            )
+            showPartialText(text)
+        } catch {
+            logHandler?(DebugLog(
+                event: "Partial Transcription Failed",
+                details: ["error": error.localizedDescription, "provider": "local"]
+            ))
+        }
+    }
+
+    private func showPartialText(_ text: String) {
+        // Ensure the user hasn't stopped or cancelled while the transcription ran
+        guard !text.isEmpty, isRecording, !wasCancelled, text != currentPartialText else { return }
+        currentPartialText = text
+        let availableModeNames = modeManager?.modes.map { $0.name } ?? []
+        onHUDStateChange?(.recording(
+            profile: currentModeName,
+            availableModes: availableModeNames,
+            partialText: text
+        ))
     }
 
     private func stopLevelMonitoring() {

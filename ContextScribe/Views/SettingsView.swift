@@ -174,7 +174,7 @@ struct DictationSettingsView: View {
             // Live transcription preview toggle
             SettingRow(
                 title: "Show live transcription preview while recording",
-                subtitle: "Shows interim text during two-step transcription. Not available in single-pass mode."
+                subtitle: "Shows interim text while you speak: every half second when transcribing locally, every 4 seconds with two-step remote transcription. Not available in single-pass mode."
             ) {
                 Toggle("", isOn: $appState.showLiveTranscriptionPreview)
                     .labelsHidden()
@@ -242,8 +242,11 @@ struct AccountSettingsView: View {
     @State private var advancedExpanded = false
     @State private var showingURLResetAlert = false
     @State private var pendingURLModel = ""
+    @State private var localModelStatus: String?
+    @State private var isPreparingLocalModel = false
 
     private let keychainService = KeychainService()
+    private let localTranscriptionService = LocalTranscriptionService()
 
     private var onePassModels: [(label: String, tag: String)] {
         [
@@ -257,8 +260,7 @@ struct AccountSettingsView: View {
         [
             ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite"),
             ("gemini-3-flash-preview", "gemini-3-flash-preview"),
-            ("gpt-5-nano", "gpt-5-nano"),
-            ("gpt-5-mini", "gpt-5-mini"),
+            ("gpt-6-luna", "gpt-6-luna"),
             ("gpt-4o-mini", "gpt-4o-mini"),
             ("gpt-4o", "gpt-4o"),
         ]
@@ -352,6 +354,51 @@ struct AccountSettingsView: View {
                 .cornerRadius(8)
             }
 
+            // Local transcription (offline, no LLM cleanup)
+            VStack(alignment: .leading, spacing: 8) {
+                SettingRow(
+                    title: "Local Transcription",
+                    subtitle: "\(LocalTranscriptionService.modelName) on this Mac. Audio never leaves the Mac."
+                ) {
+                    Toggle("", isOn: $appState.useLocalTranscription)
+                        .labelsHidden()
+                        .onChange(of: appState.useLocalTranscription) { enabled in
+                            appState.saveSettings()
+                            if enabled { prepareLocalModel() }
+                        }
+                }
+
+                if appState.useLocalTranscription {
+                    SettingRow(
+                        title: "AI Cleanup",
+                        subtitle: appState.localPostProcessing
+                            ? "Sends the transcript text (not audio) to \(appState.refinementModel) to apply vocabulary, context, snippets and mode rules."
+                            : "Off: pastes Nano's transcript as is (punctuated, fillers removed; no vocabulary). Fully offline."
+                    ) {
+                        Toggle("", isOn: $appState.localPostProcessing)
+                            .labelsHidden()
+                            .onChange(of: appState.localPostProcessing) { _ in
+                                appState.saveSettings()
+                            }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button(isPreparingLocalModel ? "Preparing…" : "Prepare Model") {
+                            prepareLocalModel()
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isPreparingLocalModel)
+
+                        if let status = localModelStatus {
+                            Text(status)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+
             // Processing Mode
             SettingRow(
                 title: "Processing Mode",
@@ -441,9 +488,9 @@ struct AccountSettingsView: View {
                     if !appState.useSinglePass {
                         SettingRow(
                             title: "Transcription Model",
-                            subtitle: "Model used for speech-to-text (e.g., whisper-1)"
+                            subtitle: "Model used for speech-to-text (e.g., gpt-transcribe)"
                         ) {
-                            TextField("whisper-1", text: $appState.transcriptionModel)
+                            TextField("gpt-transcribe", text: $appState.transcriptionModel)
                                 .textFieldStyle(.roundedBorder)
                                 .frame(width: 300)
                                 .onChange(of: appState.transcriptionModel) { _ in
@@ -485,6 +532,26 @@ struct AccountSettingsView: View {
         }
         .onAppear {
             loadAPIKeys()
+        }
+    }
+
+    /// Installs the Python dependencies and downloads the model (~0.9 GB on first run).
+    private func prepareLocalModel() {
+        guard !isPreparingLocalModel else { return }
+        isPreparingLocalModel = true
+        localModelStatus = "Installing and downloading the model (first run: ~0.9 GB)…"
+        Task {
+            let status: String
+            do {
+                try await localTranscriptionService.warmUp()
+                status = "Ready."
+            } catch {
+                status = error.localizedDescription
+            }
+            await MainActor.run {
+                localModelStatus = status
+                isPreparingLocalModel = false
+            }
         }
     }
 
@@ -977,6 +1044,8 @@ struct GeneralSettingsView: View {
         appState.launchAtLogin = AppConfig.StateDefaults.launchAtLogin
         appState.debuggingEnabled = AppConfig.StateDefaults.debuggingEnabled
         appState.saveRecordingsToDownloads = AppConfig.StateDefaults.saveRecordingsToDownloads
+        appState.useLocalTranscription = AppConfig.StateDefaults.useLocalTranscription
+        appState.localPostProcessing = AppConfig.StateDefaults.localPostProcessing
         appState.selectedInputDeviceID = nil
         // Reset modes to defaults
         appState.modeManager.modes = ModeConfiguration.defaultModes

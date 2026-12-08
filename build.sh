@@ -7,6 +7,13 @@ BUNDLE_ID="com.contextscribe.app"
 BUILD_CONFIG="release"
 ENTITLEMENTS_PATH="${APP_NAME}/${APP_NAME}.entitlements"
 
+# SwiftUI #Preview macros only build with the full Xcode toolchain; the Command Line
+# Tools toolchain fails with "plugin for module 'PreviewsMacros' not found".
+if [ -z "${DEVELOPER_DIR:-}" ] && [ "$(xcode-select -p 2>/dev/null)" = "/Library/Developer/CommandLineTools" ] \
+    && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+
 # Version resolution (single source of truth for the shipped bundle):
 #   1. Explicit argument:  ./build.sh 0.2.0-alpha
 #   2. VERSION env var (set by release.sh)
@@ -83,24 +90,24 @@ echo -n "APPL????" > "${BUNDLE_PATH}/Contents/PkgInfo"
 xattr -cr "${BUNDLE_PATH}" 2>/dev/null || true
 
 # Code sign
-if [ "${SIGNING_IDENTITY}" = "-" ]; then
-    ADHOC_ENTITLEMENTS_PATH="$(mktemp /tmp/contextscribe-adhoc-entitlements.XXXXXX)"
+# com.apple.developer.login-item is a restricted entitlement: without an embedded
+# provisioning profile macOS kills the app at launch (SIGKILL, "Launchd job spawn
+# failed"), for ad-hoc and Apple Development signatures alike. SMAppService.mainApp
+# does not need it, so strip it from the entitlements used for signing.
+SIGNING_ENTITLEMENTS_PATH="$(mktemp /tmp/contextscribe-entitlements.XXXXXX)"
+cp "${ENTITLEMENTS_PATH}" "${SIGNING_ENTITLEMENTS_PATH}"
+/usr/libexec/PlistBuddy -c "Delete :com.apple.developer.login-item" "${SIGNING_ENTITLEMENTS_PATH}" >/dev/null 2>&1 || true
 
-    echo "\n[SIGNING] Applying ad-hoc signature with compatibility entitlements..."
+if [ "${SIGNING_IDENTITY}" = "-" ]; then
+    echo "\n[SIGNING] Applying ad-hoc signature..."
     echo "  ⚠ Ad-hoc signing: keychain and accessibility prompts will repeat each build."
     echo "  To fix: install an Apple Development certificate (Xcode → Settings → Accounts)"
     echo "  or set CODESIGN_IDENTITY to a persistent identity."
-
-    # Restricted in unsigned/ad-hoc distribution; causes launch failures on target Macs.
-    cp "${ENTITLEMENTS_PATH}" "${ADHOC_ENTITLEMENTS_PATH}"
-    /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.login-item" "${ADHOC_ENTITLEMENTS_PATH}" >/dev/null 2>&1 || true
-
-    codesign --deep --force --entitlements "${ADHOC_ENTITLEMENTS_PATH}" --sign "-" "${BUNDLE_PATH}"
-    rm -f "${ADHOC_ENTITLEMENTS_PATH}"
 else
     echo "\n[SIGNING] Applying stable signature: ${SIGNING_IDENTITY}"
-    codesign --deep --force --entitlements "${ENTITLEMENTS_PATH}" --sign "${SIGNING_IDENTITY}" "${BUNDLE_PATH}"
 fi
+codesign --deep --force --entitlements "${SIGNING_ENTITLEMENTS_PATH}" --sign "${SIGNING_IDENTITY}" "${BUNDLE_PATH}"
+rm -f "${SIGNING_ENTITLEMENTS_PATH}"
 
 # Success
 echo "\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
