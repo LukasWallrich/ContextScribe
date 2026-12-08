@@ -2,8 +2,8 @@
 
 macOS menu-bar dictation app (SwiftPM): Fn hold or double-tap → record → transcribe and refine with context → paste.
 
-## Guardrails
-- Recording has been fragile. Treat `AudioEngineService` and `AudioFileWriter` as fixed infrastructure: build features on their existing API (e.g. read the recording file while it is written) and ask before changing the capture or conversion path.
+## Testing the recording path
+Unit tests do not exercise real capture. After changing `AudioEngineService`, `AudioFileWriter` or `AudioLevelMonitor`, test in the built app: hold and latched recordings, cancel, a recording over a minute, and switching or unplugging the input device mid-recording.
 
 ## Routing
 `DictationCoordinator.processRecording` picks one route per dictation:
