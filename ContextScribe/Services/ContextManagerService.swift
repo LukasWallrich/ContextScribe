@@ -101,6 +101,13 @@ public final class ContextManagerService {
     /// - Returns: Clipboard text, or nil if not available
     private func getClipboardText() -> String? {
         let pasteboard = NSPasteboard.general
+        // Password managers mark secrets as concealed/transient (nspasteboard.org); never
+        // send those to a model as context.
+        let sensitive: Set<NSPasteboard.PasteboardType> = [
+            NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"),
+            NSPasteboard.PasteboardType("org.nspasteboard.TransientType"),
+        ]
+        if let types = pasteboard.types, !sensitive.isDisjoint(with: types) { return nil }
         return pasteboard.string(forType: .string)
     }
 

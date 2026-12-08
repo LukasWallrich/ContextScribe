@@ -101,7 +101,7 @@ public final class TranscriptionService {
         }
 
         // Create request
-        let url = URL(string: "\(baseURL)/audio/transcriptions")!
+        let url = try endpointURL("audio/transcriptions")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = timeout * 2 // Allow 2x timeout for audio upload
@@ -314,7 +314,7 @@ public final class TranscriptionService {
         )
 
         let audioData = try Data(contentsOf: fileURL)
-        let url = URL(string: "\(baseURL)/chat/completions")!
+        let url = try endpointURL("chat/completions")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.timeoutInterval = timeout * 2
@@ -469,7 +469,7 @@ public final class TranscriptionService {
         }
 
         // Create request
-        let url = URL(string: "\(baseURL)/chat/completions")!
+        let url = try endpointURL("chat/completions")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         // Match the transcription request's allowance: a 10s cap frequently timed out on
@@ -727,6 +727,21 @@ public final class TranscriptionService {
         return nil
     }
 
+    /// A malformed custom base URL (e.g. a bad port) becomes a recoverable error, so the
+    /// recording is kept for retry instead of the app crashing.
+    private func endpointURL(_ path: String) throws -> URL {
+        guard let url = URL(string: "\(baseURL)/\(path)"), url.scheme != nil, url.host != nil else {
+            throw TranscriptionError.apiError("Invalid API base URL: \(baseURL)")
+        }
+        return url
+    }
+
+    /// Google API keys start with "AIza"; used to tell a pre-migration Gemini key stored in the
+    /// OpenAI slot from an OpenAI key, which must never be sent to Google.
+    public static func isLikelyGeminiKey(_ key: String) -> Bool {
+        key.hasPrefix("AIza")
+    }
+
     private func loadAPIKeyForCurrentProvider() throws -> String? {
         let requiredAccount = requiredKeyAccountName(baseURL: baseURL)
 
@@ -737,7 +752,8 @@ public final class TranscriptionService {
         // Migration fallback: before provider-specific key storage, a single key was stored in
         // the OpenAI slot. Keep compatibility for Gemini users until they explicitly save a Gemini key.
         if requiredAccount == AppConfig.Security.geminiKeychainAccountName,
-           let legacyKey = try keychainService.loadAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName) {
+           let legacyKey = try keychainService.loadAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName),
+           Self.isLikelyGeminiKey(legacyKey) {
             return legacyKey
         }
 
