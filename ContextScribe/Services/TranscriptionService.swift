@@ -545,6 +545,11 @@ public final class TranscriptionService {
             }
 
             let finalText = refinedText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !finalText.isEmpty else {
+                // Callers fall back to the raw transcript (with a warning) on this error.
+                logHandler?(DebugLog(event: "Refinement Failed", details: ["error": "Model returned no text"]))
+                throw TranscriptionError.invalidResponse
+            }
             let duration = Date().timeIntervalSince(startTime)
 
             logHandler?(DebugLog(
@@ -758,8 +763,12 @@ public final class TranscriptionService {
         }
 
         // Backward compatibility for custom keychain account configurations
-        // (e.g., injected test keychains using non-provider-specific account names).
-        if let defaultConfiguredKey = try keychainService.loadAPIKey() {
+        // (e.g., injected test keychains using non-provider-specific account names). Never for a
+        // provider slot: in the app the default account is the OpenAI slot, whose key must not
+        // be sent to another provider.
+        let providerAccounts = [AppConfig.Security.openAIKeychainAccountName, AppConfig.Security.geminiKeychainAccountName]
+        if !providerAccounts.contains(keychainService.defaultAccountName),
+           let defaultConfiguredKey = try keychainService.loadAPIKey() {
             return defaultConfiguredKey
         }
 

@@ -30,6 +30,8 @@ public final class KeychainService {
 
     private let serviceName: String
     private let accountName: String
+    /// The account `loadAPIKey()` reads (a provider slot in the app, a custom name in tests).
+    public var defaultAccountName: String { accountName }
 
     /// Account name used for the single consolidated keychain item.
     private static let consolidatedAccount = "api-keys-v2"

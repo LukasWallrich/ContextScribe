@@ -9,6 +9,22 @@ final class ReviewFixesTests: XCTestCase {
         XCTAssertFalse(TranscriptionService.isLikelyGeminiKey("sk-proj-example"))
     }
 
+    func testOpenAIKeyInProviderSlotIsNeverSentToGemini() async throws {
+        // Same service and account names as the app, so this exercises the real lookup order.
+        // Uses a throwaway service name to keep the user's keychain untouched.
+        let keychain = KeychainService(serviceName: "com.contextscribe.test.review.slots",
+                                       accountName: AppConfig.Security.openAIKeychainAccountName)
+        try keychain.saveAPIKey("sk-proj-test", forAccount: AppConfig.Security.openAIKeychainAccountName)
+        defer { try? keychain.deleteAPIKey(forAccount: AppConfig.Security.openAIKeychainAccountName) }
+        let service = TranscriptionService(keychainService: keychain, baseURL: AppConfig.API.geminiOpenAIBaseURL)
+        do {
+            _ = try await service.refine(rawText: "hello", context: ContextData(), model: "gemini-2.5-flash-lite")
+            XCTFail("Expected the missing Gemini key to stop the request")
+        } catch TranscriptionService.TranscriptionError.noAPIKey {
+            // expected: no request is made
+        }
+    }
+
     func testInvalidBaseURLThrowsInsteadOfCrashing() async throws {
         let keychain = KeychainService(serviceName: "com.contextscribe.test.review", accountName: "test-api-key")
         try keychain.saveAPIKey("sk-test")
