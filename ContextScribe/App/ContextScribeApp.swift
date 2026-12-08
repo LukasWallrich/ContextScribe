@@ -648,29 +648,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
         stateBindingsConfigured = true
 
-        // Sync coordinator settings
-        coordinator.apiBaseURL = state.apiBaseURL
-        coordinator.transcriptionModel = state.transcriptionModel
-        coordinator.contextEnabled = state.contextEnabled
-        coordinator.language = state.language
-        coordinator.safetyTimeout = state.safetyTimeout
-        coordinator.refinementModel = state.refinementModel
-        coordinator.operatorEnabled = state.operatorEnabled
-        coordinator.useSinglePass = state.useSinglePass
-        coordinator.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
-        coordinator.maxClipboardLength = state.maxClipboardLength
-        coordinator.clipboardMaxAge = state.clipboardMaxAge
+        // Shared objects are set once; value settings are re-synced on every change below.
         coordinator.clipboardMonitor = state.clipboardMonitor
-        coordinator.allowedContextSources = state.allowedContextSources
         coordinator.modeManager = state.modeManager
         coordinator.vocabularyManager = state.vocabularyManager
         coordinator.snippetManager = state.snippetManager
-        coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
-        coordinator.useFallbackProvider = state.useFallbackProvider
-        coordinator.useLocalTranscription = state.useLocalTranscription
-        coordinator.localPostProcessing = state.localPostProcessing
-        coordinator.fallbackModel = state.fallbackModel
-        coordinator.selectedInputDeviceID = state.selectedInputDeviceID
+        syncSettings(from: state, to: coordinator)
         coordinator.logHandler = { [weak state] log in
             state?.addDebugLog(log)
         }
@@ -724,27 +707,36 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         state.objectWillChange.sink { [weak self, weak state] _ in
             Task { @MainActor in
                 guard let self = self, let state = state else { return }
-                self.coordinator?.apiBaseURL = state.apiBaseURL
-                self.coordinator?.transcriptionModel = state.transcriptionModel
-                self.coordinator?.contextEnabled = state.contextEnabled
-                self.coordinator?.language = state.language
-                self.coordinator?.safetyTimeout = state.safetyTimeout
-                self.coordinator?.refinementModel = state.refinementModel
-                self.coordinator?.operatorEnabled = state.operatorEnabled
-                self.coordinator?.useSinglePass = state.useSinglePass
-                self.coordinator?.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
-                self.coordinator?.maxClipboardLength = state.maxClipboardLength
-                self.coordinator?.clipboardMaxAge = state.clipboardMaxAge
-                self.coordinator?.allowedContextSources = state.allowedContextSources
-                self.coordinator?.saveRecordingsToDownloads = state.saveRecordingsToDownloads
-                self.coordinator?.useFallbackProvider = state.useFallbackProvider
-                self.coordinator?.useLocalTranscription = state.useLocalTranscription
-                self.coordinator?.localPostProcessing = state.localPostProcessing
-                self.coordinator?.fallbackModel = state.fallbackModel
-                self.coordinator?.selectedInputDeviceID = state.selectedInputDeviceID
+                if let coordinator = self.coordinator {
+                    self.syncSettings(from: state, to: coordinator)
+                }
                 self.refreshMenuIfLocalSettingsChanged(state)
             }
         }.store(in: &cancellables)
+    }
+
+    /// Copies every value setting from `AppState` to the coordinator. The single list to
+    /// extend when adding a setting the dictation pipeline reads.
+    @MainActor
+    private func syncSettings(from state: AppState, to coordinator: DictationCoordinator) {
+        coordinator.apiBaseURL = state.apiBaseURL
+        coordinator.transcriptionModel = state.transcriptionModel
+        coordinator.contextEnabled = state.contextEnabled
+        coordinator.language = state.language
+        coordinator.safetyTimeout = state.safetyTimeout
+        coordinator.refinementModel = state.refinementModel
+        coordinator.operatorEnabled = state.operatorEnabled
+        coordinator.useSinglePass = state.useSinglePass
+        coordinator.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
+        coordinator.maxClipboardLength = state.maxClipboardLength
+        coordinator.clipboardMaxAge = state.clipboardMaxAge
+        coordinator.allowedContextSources = state.allowedContextSources
+        coordinator.saveRecordingsToDownloads = state.saveRecordingsToDownloads
+        coordinator.useFallbackProvider = state.useFallbackProvider
+        coordinator.useLocalTranscription = state.useLocalTranscription
+        coordinator.localPostProcessing = state.localPostProcessing
+        coordinator.fallbackModel = state.fallbackModel
+        coordinator.selectedInputDeviceID = state.selectedInputDeviceID
     }
 
     // Allow banner + sound even when app is frontmost
@@ -962,6 +954,31 @@ class AppState: ObservableObject {
         // Load vocabulary and snippets
         vocabularyManager = CustomVocabularyManager.load()
         snippetManager.load()
+    }
+
+    /// Restores every setting to `AppConfig.StateDefaults` (and the built-in modes), then saves.
+    func resetToDefaults() {
+        contextEnabled = AppConfig.StateDefaults.contextEnabled
+        operatorEnabled = AppConfig.StateDefaults.operatorEnabled
+        safetyTimeout = AppConfig.StateDefaults.safetyTimeout
+        language = AppConfig.StateDefaults.language
+        refinementModel = AppConfig.StateDefaults.refinementModel
+        maxClipboardLength = AppConfig.StateDefaults.maxClipboardLength
+        clipboardMaxAge = AppConfig.StateDefaults.clipboardMaxAge
+        allowAppName = AppConfig.StateDefaults.allowAppName
+        allowWindowTitle = AppConfig.StateDefaults.allowWindowTitle
+        allowClipboard = AppConfig.StateDefaults.allowClipboard
+        showFloatingHUD = AppConfig.StateDefaults.showFloatingHUD
+        showLiveTranscriptionPreview = AppConfig.StateDefaults.showLiveTranscriptionPreview
+        launchAtLogin = AppConfig.StateDefaults.launchAtLogin
+        debuggingEnabled = AppConfig.StateDefaults.debuggingEnabled
+        saveRecordingsToDownloads = AppConfig.StateDefaults.saveRecordingsToDownloads
+        useLocalTranscription = AppConfig.StateDefaults.useLocalTranscription
+        localPostProcessing = AppConfig.StateDefaults.localPostProcessing
+        selectedInputDeviceID = nil
+        modeManager.modes = ModeConfiguration.defaultModes
+        modeManager.saveModes()
+        saveSettings()
     }
 
     func saveSettings() {
