@@ -94,7 +94,10 @@ public static func systemPrompt(
     let modeSpecificRules = customFormattingRules?
         .trimmingCharacters(in: .whitespacesAndNewlines)
     let activeFormattingRules: String = {
-        guard let modeSpecificRules, !modeSpecificRules.isEmpty else {
+        // Built-in modes store their profile's default rules as their own, so skip mode rules
+        // that only repeat the defaults; otherwise the prompt carries them twice.
+        guard let modeSpecificRules, !modeSpecificRules.isEmpty,
+              modeSpecificRules != defaultRules.trimmingCharacters(in: .whitespacesAndNewlines) else {
             return defaultRules
         }
         return """
