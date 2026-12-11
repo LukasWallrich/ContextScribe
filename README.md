@@ -13,7 +13,7 @@
 
 ## Overview
 
-ContextScribe is a menu bar application that transforms your voice into perfectly formatted text. Hold Fn to talk (or double-tap Fn to latch recording on), speak naturally, release or double-tap again--and watch your words appear with context-aware refinement powered by AI.
+ContextScribe is a menu bar application that transforms your voice into perfectly formatted text. Hold Fn or ⌃⌘ to talk (or double-tap to latch recording on), speak naturally, release or double-tap again--and watch your words appear with context-aware refinement powered by AI.
 
 ### Key Features
 
@@ -104,27 +104,29 @@ Your key is stored securely in macOS Keychain.
 
 ### 3. Start Dictating!
 
-- **Hold Fn** to start recording, release to stop
-- **Or double-tap Fn** to toggle recording on/off without holding
+- **Hold Fn or Control+Command (⌃⌘)** to start recording, release to stop
+- **Or double-tap the hotkey** to toggle recording on/off without holding
 - Speak naturally (HUD shows "Listening...")
-- **Release Fn** or double-tap again (or let it time out after ~40s of silence)
+- **Release the hotkey** or double-tap again (or let it time out after ~40s of silence)
 - Watch text appear in focused application
 
 ---
 
 ## Usage Guide
 
-### Global Hotkey
+### Global Hotkeys
 
-**Fn Key** (default, cannot be changed in v0.1)
+**Fn** and **Control+Command (⌃⌘)** by default. ⌃⌘ works on keyboards without an Fn key. Add, edit or remove hotkeys in Settings → General; each is a set of modifier keys (Fn, ⌃, ⌥, ⇧, ⌘) held together.
 - Press & hold: Start recording
 - Release: Stop recording & process
 - Double-tap: Toggle recording on/off
+- Triple-tap: Toggle accumulation mode
+- Pressing another key while holding a hotkey cancels it, so shortcuts such as ⌃⌘F still work
 
 ### Menu Bar
 
 Click the microphone icon to access:
-- **Start Dictation** - Manual trigger (or use Fn key: hold or double-tap)
+- **Start Dictation** - Manual trigger (or use a hotkey: hold or double-tap)
 - **Settings** - Configure all options
 - **Quit ContextScribe** - Exit app
 
@@ -158,7 +160,7 @@ Click the microphone icon to access:
 
 #### 5. General
 - **Launch at Login** - Start automatically on login
-- **Global Hotkey** - Fn (hold to record, double-tap to toggle)
+- **Global Hotkeys** - Fn and ⌃⌘ by default; add or edit modifier combinations
 - **Floating HUD** - Show/hide status overlay
 - **Reset Settings** - Restore defaults
 
@@ -296,8 +298,8 @@ ContextScribe does **NOT** collect or transmit any telemetry, analytics, or usag
 
 ## FAQ
 
-**Q: Why Fn key? Can I change it?**
-A: Fn is ergonomic (thumb press) and rarely used for dictation-length holds. Custom hotkeys coming in v0.2, and you can now double-tap Fn to latch recording without holding.
+**Q: Can I change the hotkey?**
+A: Yes, in Settings → General. Fn and ⌃⌘ are the defaults, and you can add any combination of Fn, Control, Option, Shift and Command. Hotkeys are modifier-only, because a global monitor cannot stop a letter key from also reaching the frontmost app.
 
 **Q: Does it work offline?**
 A: Yes, with **Local Transcription** (menu bar → "Transcribe Locally (Nano)", or Settings → Account & API). It runs Cohere Transcribe 2 Nano (450M parameters, Apache 2.0) on Apple silicon through [mlx-audio](https://github.com/Blaizzy/mlx-audio); audio never leaves the Mac. With **AI Cleanup** on (default), the transcript text is sent to your refinement model to apply custom vocabulary, context, snippets and mode rules; switch it off in the menu for fully offline use (punctuated, fillers removed, no vocabulary). The HUD shows a live local transcript while you speak, updated twice a second. Needs [uv](https://docs.astral.sh/uv/); the first use downloads about 0.9 GB, and the model stays loaded for 10 minutes after the last dictation (~1–2 GB).

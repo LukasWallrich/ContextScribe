@@ -1,6 +1,6 @@
 # ContextScribe
 
-macOS menu-bar dictation app (SwiftPM): Fn hold or double-tap → record → transcribe and refine with context → paste.
+macOS menu-bar dictation app (SwiftPM): hold or double-tap a hotkey (Fn and ⌃⌘ by default; modifier-only chords, set in Settings) → record → transcribe and refine with context → paste.
 
 ## Testing the recording path
 Unit tests do not exercise real capture. After changing `AudioEngineService`, `AudioFileWriter` or `AudioLevelMonitor`, test in the built app: hold and latched recordings, cancel, a recording over a minute, and switching or unplugging the input device mid-recording.

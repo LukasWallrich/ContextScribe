@@ -968,22 +968,8 @@ struct GeneralSettingsView: View {
                 }
             }
 
-            // Global Hotkey
-            SettingRow(
-                title: "Global Hotkey",
-                subtitle: "Hold or double-tap to record"
-            ) {
-                HStack(spacing: 4) {
-                    Image(systemName: "globe")
-                        .font(.caption)
-                    Text("Fn")
-                        .fontWeight(.medium)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(6)
-            }
+            // Global Hotkeys
+            HotkeySettingsSection(appState: appState)
 
             // Floating HUD
             SettingRow(
@@ -1352,6 +1338,113 @@ private extension PermissionStatus {
         case .denied:
             return "Request Again"
         }
+    }
+}
+
+/// Editable list of dictation hotkeys. Each hotkey is a chord of modifier keys, toggled
+/// with chips rather than recorded from the keyboard, so editing never triggers dictation.
+struct HotkeySettingsSection: View {
+    @ObservedObject var appState: AppState
+
+    /// Offered by "Add Hotkey", in order, skipping ones already configured.
+    private static let suggestions: [Hotkey] = [
+        .fn, .controlCommand, Hotkey([.control, .option]), Hotkey([.option, .command]),
+        Hotkey([.control, .shift]), Hotkey([.control, .option, .command]),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingRow(
+                title: "Global Hotkeys",
+                subtitle: "Hold to record, double-tap to latch, triple-tap to toggle accumulation"
+            ) {
+                Button("Add Hotkey") { addHotkey() }
+                    .disabled(nextSuggestion == nil)
+            }
+
+            ForEach(Array(appState.hotkeys.enumerated()), id: \.element) { index, hotkey in
+                HStack(spacing: 6) {
+                    ForEach(Hotkey.orderedModifiers, id: \.symbol) { modifier in
+                        modifierChip(modifier, in: hotkey, at: index)
+                    }
+                    Text(hotkey.spokenName)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.leading, 6)
+                    Spacer()
+                    Button {
+                        removeHotkey(at: index)
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(appState.hotkeys.count <= 1)
+                    .help(appState.hotkeys.count <= 1 ? "Keep at least one hotkey" : "Remove this hotkey")
+                }
+            }
+
+            Text("Each hotkey is the exact set of modifiers held together. Pressing another key while holding one cancels it, so shortcuts such as ⌃⌘F still work.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func modifierChip(
+        _ modifier: (flag: NSEvent.ModifierFlags, symbol: String, name: String),
+        in hotkey: Hotkey,
+        at index: Int
+    ) -> some View {
+        let isOn = hotkey.modifiers.contains(modifier.flag)
+        var toggled = hotkey.modifiers
+        if isOn { toggled.remove(modifier.flag) } else { toggled.insert(modifier.flag) }
+        let candidate = Hotkey(toggled)
+        // Block edits that would leave an empty chord or duplicate another hotkey.
+        let allowed = !candidate.isEmpty && !appState.hotkeys.contains(candidate)
+
+        // Not `.disabled`: that would also fade a chip that is on but can't be turned off.
+        return Button {
+            guard allowed else { return }
+            replaceHotkey(at: index, with: candidate)
+        } label: {
+            Text(modifier.symbol)
+                .fontWeight(.medium)
+                .frame(minWidth: 22)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(isOn ? Color.accentColor : Color(NSColor.controlBackgroundColor))
+                .foregroundColor(isOn ? .white : .primary)
+                .cornerRadius(5)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(Color.secondary.opacity(isOn ? 0 : 0.4), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .opacity(allowed || isOn ? 1 : 0.4)
+        .help(allowed ? modifier.name : (isOn ? "A hotkey needs at least one key" : "Already used by another hotkey"))
+    }
+
+    private var nextSuggestion: Hotkey? {
+        Self.suggestions.first { !appState.hotkeys.contains($0) }
+    }
+
+    private func addHotkey() {
+        guard let hotkey = nextSuggestion else { return }
+        appState.hotkeys.append(hotkey)
+        appState.saveSettings()
+    }
+
+    private func replaceHotkey(at index: Int, with hotkey: Hotkey) {
+        guard appState.hotkeys.indices.contains(index) else { return }
+        appState.hotkeys[index] = hotkey
+        appState.saveSettings()
+    }
+
+    private func removeHotkey(at index: Int) {
+        guard appState.hotkeys.count > 1, appState.hotkeys.indices.contains(index) else { return }
+        appState.hotkeys.remove(at: index)
+        appState.saveSettings()
     }
 }
 

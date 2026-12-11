@@ -286,6 +286,8 @@ internal static func defaultFormattingRules(for profileName: String) -> String {
         public static let useLocalTranscription: Bool = false
         /// In local mode, send Nano's text (not audio) to the refinement model for cleanup.
         public static let localPostProcessing: Bool = true
+        /// Fn for Mac keyboards; ⌃⌘ works on any keyboard.
+        public static let hotkeys: [Hotkey] = [.fn, .controlCommand]
     }
 
     // MARK: - Helper Methods
