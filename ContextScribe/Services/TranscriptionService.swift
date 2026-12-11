@@ -15,7 +15,7 @@ public final class TranscriptionService {
         public var errorDescription: String? {
             switch self {
             case .noAPIKey:
-                return "No API key found. Please add your API key in Settings."
+                return "No API key found. Add one in Settings → Account & API."
             case .invalidAudioFile:
                 return "Invalid or missing audio file"
             case .networkError(let error):
@@ -294,7 +294,7 @@ public final class TranscriptionService {
                     "max_bytes": "\(maxInlineAudioBytes)"
                 ]
             ))
-            throw TranscriptionError.apiError("Audio file exceeds inline audio limit for single-pass processing.")
+            throw TranscriptionError.apiError("Audio file exceeds the 20 MB limit for one-pass processing.")
         }
 
         guard let apiKey = try loadAPIKeyForCurrentProvider() else {

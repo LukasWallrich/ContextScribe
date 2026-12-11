@@ -17,11 +17,11 @@ public final class KeychainService {
         public var errorDescription: String? {
             switch self {
             case .invalidData:
-                return "The data stored in the keychain is invalid"
+                return "The data stored in Keychain is invalid"
             case .unhandledError(let status):
                 return "Keychain error: \(status)"
             case .itemNotFound:
-                return "No API key found in keychain"
+                return "No API key found in Keychain"
             }
         }
     }

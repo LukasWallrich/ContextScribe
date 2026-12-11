@@ -34,15 +34,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     var appState: AppState?
     var eventMonitor: Any?
     var settingsWindow: NSWindow?
-    private var fnKeyIsDown = false
-    private var fnPressTimestamp: TimeInterval = 0
-    private var fnLastTapTimestamp: TimeInterval?
-    private var fnTapCount = 0
-    private var fnTapDispatchWorkItem: DispatchWorkItem?
-    private var fnHoldStartWorkItem: DispatchWorkItem?
-    private var fnRecordingStartedByHold = false
-    private let fnTapMaxDuration: TimeInterval = 0.25
-    private let fnDoubleTapInterval: TimeInterval = 0.35
+    var keyDownMonitor: Any?
+    private var hotkeyTracker = HotkeyTracker(hotkeys: AppConfig.StateDefaults.hotkeys)
+    private var hotkeyIsDown = false
+    private var hotkeyPressTimestamp: TimeInterval = 0
+    private var hotkeyLastTapTimestamp: TimeInterval?
+    private var hotkeyTapCount = 0
+    private var hotkeyTapDispatchWorkItem: DispatchWorkItem?
+    private var hotkeyHoldStartWorkItem: DispatchWorkItem?
+    private var hotkeyRecordingStartedByHold = false
+    /// Set when a hold recording is discarded as a shortcut, possibly before startup finished.
+    private var hotkeyHoldDiscarded = false
+    private let hotkeyTapMaxDuration: TimeInterval = 0.25
+    private let hotkeyDoubleTapInterval: TimeInterval = 0.35
+    /// A key pressed within this time of a chord press marks it as a shortcut (⌃⌘F), and a
+    /// hold recording it started is discarded. Later keys leave a long dictation alone.
+    private let hotkeyShortcutGrace: TimeInterval = 1.5
     private var cancellables = Set<AnyCancellable>()
     private var stateBindingsConfigured = false
     private var pendingAppState: AppState?
@@ -130,7 +137,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Setup menu bar
         setupMenuBar()
 
-        // Setup global hotkey (Fn key)
+        // Setup global hotkeys (Fn and ⌃⌘ by default; configurable in Settings)
         setupGlobalHotkey()
 
         Task { @MainActor in
@@ -167,7 +174,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             button.image = menuBarIcon
             button.title = ""
             button.imagePosition = .imageOnly
-            button.toolTip = "ContextScribe - Hold or double-tap Fn to dictate"
+            button.toolTip = hotkeyTooltip
         }
 
         
@@ -248,7 +255,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Accumulation mode section
         let accumulation = AccumulationManager.shared
         let accumulateToggle = NSMenuItem(
-            title: "Accumulate dictations (triple-tap Fn)",
+            title: "Accumulate Dictations (triple-tap hotkey)",
             action: #selector(toggleAccumulationMode),
             keyEquivalent: ""
         )
@@ -267,7 +274,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             menu.addItem(headerItem)
 
             let copyItem = NSMenuItem(
-                title: "  Copy all to clipboard",
+                title: "  Copy All to Clipboard",
                 action: #selector(copyAccumulatedBuffer),
                 keyEquivalent: ""
             )
@@ -275,7 +282,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             menu.addItem(copyItem)
 
             let clearItem = NSMenuItem(
-                title: "  Clear buffer",
+                title: "  Clear Buffer",
                 action: #selector(clearAccumulatedBuffer),
                 keyEquivalent: ""
             )
@@ -283,7 +290,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             menu.addItem(clearItem)
 
             let keepItem = NSMenuItem(
-                title: "  Keep accumulating after copy",
+                title: "  Keep Accumulating After Copy",
                 action: #selector(toggleKeepAccumulating),
                 keyEquivalent: ""
             )
@@ -307,7 +314,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             keyEquivalent: ""
         )
         localItem.state = localOn ? .on : .off
-        localItem.toolTip = "Transcribe on this Mac with Cohere Transcribe 2 Nano; audio never leaves the Mac"
+        localItem.toolTip = "Transcribe on-device with Cohere Transcribe 2 Nano; audio never leaves your Mac"
         menu.addItem(localItem)
 
         let cleanupItem = NSMenuItem(
@@ -318,7 +325,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         cleanupItem.state = (localOn && cleanupOn) ? .on : .off
         cleanupItem.indentationLevel = 1
         cleanupItem.toolTip = localOn
-            ? "Send the local transcript text (not audio) for vocabulary, punctuation and mode fixes"
+            ? "Send the local transcript text (not audio) to apply vocabulary, context, snippets, and mode rules"
             : "Available when transcribing locally"
         menu.addItem(cleanupItem)
         menuLocalSnapshot = (localOn, cleanupOn, cleanupModel)
@@ -328,7 +335,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Record action — reflects live recording state and toggles it.
         let isRecording = coordinator?.isRecording == true
         menu.addItem(NSMenuItem(
-            title: isRecording ? "Stop Dictation" : "Start Dictation (Fn key)",
+            title: isRecording
+                ? "Stop Dictation"
+                : "Start Dictation (\(Hotkey.listDescription(hotkeyTracker.hotkeys)))",
             action: #selector(toggleDictation),
             keyEquivalent: ""
         ))
@@ -353,104 +362,181 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
     }
 
     
+    private var hotkeyTooltip: String {
+        "ContextScribe — Hold or double-tap \(Hotkey.listDescription(hotkeyTracker.hotkeys)) to dictate"
+    }
+
+    /// Applies an edited hotkey list from Settings. Clears any half-finished gesture.
+    private func applyHotkeys(_ hotkeys: [Hotkey]) {
+        guard hotkeys != hotkeyTracker.hotkeys else { return }
+        hotkeyTracker.hotkeys = hotkeys
+        hotkeyIsDown = false
+        hotkeyHoldStartWorkItem?.cancel()
+        hotkeyTapDispatchWorkItem?.cancel()
+        hotkeyTapCount = 0
+        hotkeyLastTapTimestamp = nil
+        statusItem?.button?.toolTip = hotkeyTooltip
+        setupMenu()
+    }
+
     private func setupGlobalHotkey() {
-        // Monitor Fn key presses (flagsChanged events)
+        // Modifier changes drive the hotkeys. Global monitors see other apps' events,
+        // local monitors our own (e.g. while Settings is focused).
         eventMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.handleFlagsChanged(event)
         }
-
-        // Also monitor local events
         NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
             self?.handleFlagsChanged(event)
+            return event
+        }
+
+        // Ordinary keys only cancel: a key pressed while a chord is held means a shortcut.
+        keyDownMonitor = NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handleKeyDownWhileHotkeyHeld(event)
+        }
+        NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            self?.handleKeyDownWhileHotkeyHeld(event)
             return event
         }
     }
 
     private func handleFlagsChanged(_ event: NSEvent) {
-        let fnKeyPressed = event.modifierFlags.contains(.function)
-
-        if fnKeyPressed && !fnKeyIsDown {
-            // Key down
-            fnKeyIsDown = true
-            fnPressTimestamp = event.timestamp
-            fnRecordingStartedByHold = false
-
-            // Don't arm hold-to-record while a multi-tap gesture is in progress. A genuine
-            // hold-to-record always starts from idle; if the final tap of a double/triple-tap
-            // stays down slightly longer than fnTapMaxDuration, arming here would fire
-            // startRecording() and the key-up early-return would then skip handleFnTap,
-            // swallowing that tap. So while we're within the double-tap window of a prior tap,
-            // let the tap logic run instead of starting a hold recording.
-            let midTapSequence: Bool
-            if fnTapCount >= 1, let lastTap = fnLastTapTimestamp {
-                midTapSequence = event.timestamp - lastTap <= fnDoubleTapInterval
-            } else {
-                midTapSequence = false
-            }
-
-            // Schedule hold-to-record start after tap window to allow double-tap detection
-            fnHoldStartWorkItem?.cancel()
-            if !midTapSequence {
-                let workItem = DispatchWorkItem { [weak self] in
-                    guard let self = self else { return }
-                    guard self.fnKeyIsDown else { return }
-                    guard self.coordinator?.isRecording == false else { return }
-
-                    self.fnRecordingStartedByHold = true
-                    Task { @MainActor in
-                        await self.coordinator?.startRecording()
-                        // Fn came up while startup was still running (permission prompt, slow
-                        // device): key-up's stop was a no-op then, so stop now.
-                        if !self.fnKeyIsDown, self.coordinator?.isRecording == true {
-                            self.coordinator?.stopRecording()
-                        }
-                    }
-                }
-                fnHoldStartWorkItem = workItem
-                DispatchQueue.main.asyncAfter(deadline: .now() + fnTapMaxDuration, execute: workItem)
-            }
-
-        } else if !fnKeyPressed && fnKeyIsDown {
-            // Key up
-            fnKeyIsDown = false
-            fnHoldStartWorkItem?.cancel()
-
-            let pressDuration = event.timestamp - fnPressTimestamp
-
-            if fnRecordingStartedByHold {
-                coordinator?.stopRecording()
-                fnRecordingStartedByHold = false
-                return
-            }
-
-            // Treat as tap if released quickly
-            if pressDuration <= fnTapMaxDuration {
-                handleFnTap(at: event.timestamp)
-            } else if coordinator?.isRecording == true {
-                // Allow long press to stop if recording is already active
-                coordinator?.stopRecording()
+        for trackerEvent in hotkeyTracker.handle(flags: event.modifierFlags) {
+            switch trackerEvent {
+            case .pressed:
+                hotkeyPressed(at: event.timestamp)
+            case .released:
+                hotkeyReleased(at: event.timestamp)
+            case .invalidated:
+                hotkeyInvalidated(at: event.timestamp)
             }
         }
     }
 
-    private func handleFnTap(at timestamp: TimeInterval) {
+    private func handleKeyDownWhileHotkeyHeld(_ event: NSEvent) {
+        guard hotkeyIsDown, !event.isARepeat else { return }
+        // The Fn/Globe key itself can arrive as keyDown (63, or 179 when it opens the emoji
+        // picker or dictation); it is part of the chord, not a shortcut key.
+        guard event.keyCode != 63, event.keyCode != 179 else { return }
+        // A stray key late in a held dictation is ignored; releasing the chord still stops it.
+        if hotkeyRecordingStartedByHold,
+           event.timestamp - hotkeyPressTimestamp > hotkeyShortcutGrace {
+            return
+        }
+        coordinator?.logHandler?(DebugLog(
+            event: "Hotkey Cancelled By Key",
+            details: ["keyCode": "\(event.keyCode)"]
+        ))
+        hotkeyTracker.invalidate()
+        hotkeyInvalidated(at: event.timestamp)
+    }
+
+    private func hotkeyPressed(at timestamp: TimeInterval) {
+        hotkeyIsDown = true
+        hotkeyPressTimestamp = timestamp
+        hotkeyRecordingStartedByHold = false
+        hotkeyHoldDiscarded = false
+
+        // Don't arm hold-to-record while a multi-tap gesture is in progress. A genuine
+        // hold-to-record always starts from idle; if the final tap of a double/triple-tap
+        // stays down slightly longer than hotkeyTapMaxDuration, arming here would fire
+        // startRecording() and the key-up early-return would then skip handleHotkeyTap,
+        // swallowing that tap. So while we're within the double-tap window of a prior tap,
+        // let the tap logic run instead of starting a hold recording.
+        let midTapSequence: Bool
+        if hotkeyTapCount >= 1, let lastTap = hotkeyLastTapTimestamp {
+            midTapSequence = timestamp - lastTap <= hotkeyDoubleTapInterval
+        } else {
+            midTapSequence = false
+        }
+
+        // Schedule hold-to-record start after tap window to allow double-tap detection
+        hotkeyHoldStartWorkItem?.cancel()
+        if !midTapSequence {
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self = self else { return }
+                guard self.hotkeyIsDown else { return }
+                guard self.coordinator?.isRecording == false else { return }
+
+                self.hotkeyRecordingStartedByHold = true
+                Task { @MainActor in
+                    await self.coordinator?.startRecording()
+                    // The chord came up while startup was still running (permission prompt,
+                    // slow device): key-up's stop was a no-op then, so stop (or discard) now.
+                    if !self.hotkeyIsDown, self.coordinator?.isRecording == true {
+                        if self.hotkeyHoldDiscarded {
+                            self.coordinator?.cancelRecording()
+                        } else {
+                            self.coordinator?.stopRecording()
+                        }
+                    }
+                }
+            }
+            hotkeyHoldStartWorkItem = workItem
+            DispatchQueue.main.asyncAfter(deadline: .now() + hotkeyTapMaxDuration, execute: workItem)
+        }
+    }
+
+    private func hotkeyReleased(at timestamp: TimeInterval) {
+        guard hotkeyIsDown else { return }
+        hotkeyIsDown = false
+        hotkeyHoldStartWorkItem?.cancel()
+
+        let pressDuration = timestamp - hotkeyPressTimestamp
+
+        if hotkeyRecordingStartedByHold {
+            coordinator?.stopRecording()
+            hotkeyRecordingStartedByHold = false
+            return
+        }
+
+        // Treat as tap if released quickly
+        if pressDuration <= hotkeyTapMaxDuration {
+            handleHotkeyTap(at: timestamp)
+        } else if coordinator?.isRecording == true {
+            // Allow long press to stop if recording is already active
+            coordinator?.stopRecording()
+        }
+    }
+
+    /// The chord turned out to be part of a shortcut (another key or modifier joined it).
+    /// It neither counts as a tap nor, if caught early, leaves a recording behind.
+    private func hotkeyInvalidated(at timestamp: TimeInterval) {
+        guard hotkeyIsDown else { return }
+        hotkeyIsDown = false
+        hotkeyHoldStartWorkItem?.cancel()
+
+        guard hotkeyRecordingStartedByHold else { return }
+        hotkeyRecordingStartedByHold = false
+        if timestamp - hotkeyPressTimestamp <= hotkeyShortcutGrace {
+            hotkeyHoldDiscarded = true
+            Task { @MainActor in
+                self.coordinator?.cancelRecording()
+            }
+        } else {
+            // A modifier joined well into a held dictation: end it normally.
+            coordinator?.stopRecording()
+        }
+    }
+
+    private func handleHotkeyTap(at timestamp: TimeInterval) {
         // Count consecutive taps within the double-tap window, then act once the window
         // closes. Deferring is required to tell double-tap (toggle recording) apart from
-        // triple-tap (toggle accumulation mode); the cost is ~fnDoubleTapInterval of added
+        // triple-tap (toggle accumulation mode); the cost is ~hotkeyDoubleTapInterval of added
         // latency on the double-tap action.
-        if let lastTap = fnLastTapTimestamp, timestamp - lastTap <= fnDoubleTapInterval {
-            fnTapCount += 1
+        if let lastTap = hotkeyLastTapTimestamp, timestamp - lastTap <= hotkeyDoubleTapInterval {
+            hotkeyTapCount += 1
         } else {
-            fnTapCount = 1
+            hotkeyTapCount = 1
         }
-        fnLastTapTimestamp = timestamp
+        hotkeyLastTapTimestamp = timestamp
 
-        fnTapDispatchWorkItem?.cancel()
+        hotkeyTapDispatchWorkItem?.cancel()
         let dispatchItem = DispatchWorkItem { [weak self] in
             guard let self = self else { return }
-            let count = self.fnTapCount
-            self.fnTapCount = 0
-            self.fnLastTapTimestamp = nil
+            let count = self.hotkeyTapCount
+            self.hotkeyTapCount = 0
+            self.hotkeyLastTapTimestamp = nil
 
             switch count {
             case 2:
@@ -461,8 +547,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
                 break  // single tap (or 4+): no-op
             }
         }
-        fnTapDispatchWorkItem = dispatchItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + fnDoubleTapInterval, execute: dispatchItem)
+        hotkeyTapDispatchWorkItem = dispatchItem
+        DispatchQueue.main.asyncAfter(deadline: .now() + hotkeyDoubleTapInterval, execute: dispatchItem)
     }
 
     private func toggleRecording() {
@@ -530,7 +616,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     // MARK: - Accumulation mode
 
-    /// Toggles accumulation mode. Shared by the Fn triple-tap gesture and the menu item.
+    /// Toggles accumulation mode. Shared by the hotkey triple-tap gesture and the menu item.
     @objc func toggleAccumulationMode() {
         AccumulationManager.shared.toggleActive()
         presentAccumulationToggleFeedback()
@@ -662,6 +748,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.logHandler = { [weak state] log in
             state?.addDebugLog(log)
         }
+
+        // Hotkeys live in the AppDelegate's event handling, not the coordinator
+        state.$hotkeys
+            .sink { [weak self] hotkeys in
+                self?.applyHotkeys(hotkeys)
+            }
+            .store(in: &cancellables)
 
         // Bind selectedInputDeviceID changes to coordinator
         state.$selectedInputDeviceID
@@ -804,6 +897,7 @@ class AppState: ObservableObject {
     @Published var useLocalTranscription = AppConfig.StateDefaults.useLocalTranscription
     @Published var localPostProcessing = AppConfig.StateDefaults.localPostProcessing
     @Published var fallbackModel = AppConfig.StateDefaults.fallbackModel
+    @Published var hotkeys = AppConfig.StateDefaults.hotkeys
     @Published var debugLogs: [DebugLog] = []
     @Published var audioInputDevices: [AudioInputDevice] = []
     @Published var selectedInputDeviceID: String?
@@ -942,6 +1036,7 @@ class AppState: ObservableObject {
         localPostProcessing = defaults.bool(forKey: "localPostProcessing", default: AppConfig.StateDefaults.localPostProcessing)
         fallbackModel = defaults.string(forKey: "fallbackModel") ?? AppConfig.StateDefaults.fallbackModel
         launchAtLogin = defaults.bool(forKey: "launchAtLogin", default: AppConfig.StateDefaults.launchAtLogin)
+        hotkeys = Hotkey.decodeList(defaults.object(forKey: "hotkeys"), default: AppConfig.StateDefaults.hotkeys)
 
         // Load stats
         audioProcessedSeconds = defaults.integer(forKey: "audioProcessedSeconds")
@@ -980,6 +1075,7 @@ class AppState: ObservableObject {
         saveRecordingsToDownloads = AppConfig.StateDefaults.saveRecordingsToDownloads
         useLocalTranscription = AppConfig.StateDefaults.useLocalTranscription
         localPostProcessing = AppConfig.StateDefaults.localPostProcessing
+        hotkeys = AppConfig.StateDefaults.hotkeys
         selectedInputDeviceID = nil
         modeManager.modes = ModeConfiguration.defaultModes
         modeManager.saveModes()
@@ -1010,6 +1106,7 @@ class AppState: ObservableObject {
         defaults.set(localPostProcessing, forKey: "localPostProcessing")
         defaults.set(fallbackModel, forKey: "fallbackModel")
         defaults.set(launchAtLogin, forKey: "launchAtLogin")
+        defaults.set(hotkeys.map(\.rawValue), forKey: "hotkeys")
         defaults.set(audioProcessedSeconds, forKey: "audioProcessedSeconds")
         defaults.set(requestCount, forKey: "requestCount")
         defaults.set(wordsProcessed, forKey: "wordsProcessed")

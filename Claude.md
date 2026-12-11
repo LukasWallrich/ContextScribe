@@ -1,13 +1,13 @@
 # ContextScribe
 
-macOS menu-bar dictation app (SwiftPM): Fn hold or double-tap → record → transcribe and refine with context → paste.
+macOS menu-bar dictation app (SwiftPM): hold or double-tap a hotkey (Fn and ⌃⌘ by default; modifier-only chords, set in Settings) → record → transcribe and refine with context → paste.
 
 ## Testing the recording path
 Unit tests do not exercise real capture. After changing `AudioEngineService`, `AudioFileWriter` or `AudioLevelMonitor`, test in the built app: hold and latched recordings, cancel, a recording over a minute, and switching or unplugging the input device mid-recording.
 
 ## Routing
 `DictationCoordinator.processRecording` picks one route per dictation:
-- **One-pass**: audio plus prompt in a single `chat/completions` call (Gemini audio models; `shouldUseSinglePass`).
+- **One-pass**: audio plus prompt in a single `chat/completions` call (Gemini and OpenAI `gpt-audio-*` models; `shouldUseSinglePass`).
 - **Two-step**: `audio/transcriptions` (default `gpt-transcribe`; custom vocabulary goes as `keywords[]`), then `TranscriptionService.refine()` with `AppConfig.systemPrompt`. Refinement errors fall back to the raw text.
 - **Local**: Cohere Transcribe 2 Nano on-device (below), then optionally `refine()`. Local mode never uses the fallback provider, so audio stays on the Mac.
 

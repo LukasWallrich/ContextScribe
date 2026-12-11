@@ -20,7 +20,7 @@ public final class AudioEngineService: NSObject {
             case .microphonePermissionDenied:
                 return "Microphone permission denied or disabled"
             case .engineInitializationFailed(let reason):
-                return "Engine init failed: \(reason)"
+                return "Audio engine initialization failed: \(reason)"
             case .recordingFailed(let reason):
                 return "Recording failed: \(reason)"
             case .noRecordingInProgress:

@@ -52,6 +52,21 @@ final class AppConfigTests: XCTestCase {
         XCTAssertTrue(prompt.contains("Use bullet points for action items."), "Prompt should include custom mode rules")
     }
 
+    func testUneditedBuiltInModeRulesAreNotRepeated() {
+        for mode in ModeConfiguration.defaultModes {
+            let prompt = AppConfig.systemPrompt(
+                profileName: mode.name,
+                contextJSON: "{}",
+                customFormattingRules: mode.promptRules
+            )
+            XCTAssertFalse(prompt.contains("**Mode-Specific Rules:**"), "\(mode.name) rules should appear once")
+            let firstRule = AppConfig.defaultFormattingRules(for: mode.name)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+                .components(separatedBy: "\n")[0]
+            XCTAssertEqual(prompt.components(separatedBy: firstRule).count - 1, 1, "\(mode.name) rules should appear once")
+        }
+    }
+
     func testSystemPromptWithOperatorDisabled() {
         let prompt = AppConfig.systemPrompt(
             profileName: "Standard",

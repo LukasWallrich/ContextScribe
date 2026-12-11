@@ -140,7 +140,7 @@ struct DictationSettingsView: View {
             // Transcription Language
             SettingRow(
                 title: "Transcription Language",
-                subtitle: "Used by transcription and editing models"
+                subtitle: "Used by transcription and refinement models"
             ) {
                 Picker("", selection: $appState.language) {
                     Text("English (US)").tag("en")
@@ -174,7 +174,7 @@ struct DictationSettingsView: View {
             // Live transcription preview toggle
             SettingRow(
                 title: "Show live transcription preview while recording",
-                subtitle: "Shows interim text while you speak: every half second when transcribing locally, every 4 seconds with two-step remote transcription. Not available in single-pass mode."
+                subtitle: "Updates every 0.5s locally, or every 4s in two-step mode. Unavailable in one-pass mode."
             ) {
                 Toggle("", isOn: $appState.showLiveTranscriptionPreview)
                     .labelsHidden()
@@ -185,7 +185,7 @@ struct DictationSettingsView: View {
             }
 
             if !appState.isLiveTranscriptionPreviewAvailable {
-                Text("Live preview is disabled because single-pass processing is active for the current provider/model.")
+                Text("Unavailable while one-pass processing is active for the current provider and model.")
                     .font(.caption)
                     .foregroundColor(.secondary)
             }
@@ -343,7 +343,7 @@ struct AccountSettingsView: View {
                             Image(systemName: "lock.fill")
                                 .foregroundColor(.green)
                                 .font(.caption)
-                            Text("Stored securely in macOS Keychain. You can keep both keys at the same time.")
+                            Text("Stored in macOS Keychain. You can save both keys.")
                                 .font(.caption)
                                 .foregroundColor(.secondary)
                         }
@@ -358,7 +358,7 @@ struct AccountSettingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 SettingRow(
                     title: "Local Transcription",
-                    subtitle: "\(LocalTranscriptionService.modelName) on this Mac. Audio never leaves the Mac."
+                    subtitle: "\(LocalTranscriptionService.modelName) on-device. Audio never leaves your Mac."
                 ) {
                     Toggle("", isOn: $appState.useLocalTranscription)
                         .labelsHidden()
@@ -373,7 +373,7 @@ struct AccountSettingsView: View {
                         title: "AI Cleanup",
                         subtitle: appState.localPostProcessing
                             ? "Sends the transcript text (not audio) to \(appState.refinementModel) to apply vocabulary, context, snippets and mode rules."
-                            : "Off: pastes Nano's transcript as is (punctuated, fillers removed; no vocabulary). Fully offline."
+                            : "Pastes Nano's transcript as-is (punctuated, fillers removed, no vocabulary). Fully offline."
                     ) {
                         Toggle("", isOn: $appState.localPostProcessing)
                             .labelsHidden()
@@ -404,7 +404,7 @@ struct AccountSettingsView: View {
                 title: "Processing Mode",
                 subtitle: appState.useSinglePass
                     ? "Transcribe and refine in a single call"
-                    : "Separate transcription then refinement"
+                    : "Transcribe first, then refine"
             ) {
                 Picker("", selection: $appState.useSinglePass) {
                     Text("One-Pass").tag(true)
@@ -440,7 +440,7 @@ struct AccountSettingsView: View {
                 SettingRow(
                     title: "Fallback Provider",
                     subtitle: appState.hasBothAPIKeys
-                        ? "If primary fails, try the other provider"
+                        ? "Try the other provider if the primary fails"
                         : "Requires both OpenAI and Gemini API keys"
                 ) {
                     Toggle("", isOn: $appState.useFallbackProvider)
@@ -500,7 +500,7 @@ struct AccountSettingsView: View {
                     }
 
                     if appState.apiBaseURL.contains("groq.com") {
-                        Text("Tip: For Groq, use model 'whisper-large-v3-turbo' for maximum speed.")
+                        Text("Tip: For Groq, use whisper-large-v3-turbo.")
                             .font(.caption)
                             .foregroundColor(.blue)
                     }
@@ -528,7 +528,7 @@ struct AccountSettingsView: View {
             }
             Button("Keep Custom URL", role: .cancel) { }
         } message: {
-            Text("You have a custom API Base URL set. Would you like to reset it to match the selected model's provider?")
+            Text("Reset your custom API Base URL to match the selected model's provider?")
         }
         .onAppear {
             loadAPIKeys()
@@ -621,14 +621,14 @@ struct AccountSettingsView: View {
 
     private func updateAPIKey(rawKey: String, accountName: String, providerDisplayName: String) -> String? {
         guard !rawKey.isEmpty && !rawKey.contains("•") else {
-            alertMessage = "Please enter a valid API key"
+            alertMessage = "Enter a valid API key."
             showingAlert = true
             return nil
         }
 
         do {
             try keychainService.updateAPIKey(rawKey, forAccount: accountName)
-            alertMessage = "\(providerDisplayName) API key updated successfully"
+            alertMessage = "\(providerDisplayName) API key saved."
             showingAlert = true
             return maskedKey(rawKey)
         } catch {
@@ -931,7 +931,7 @@ struct GeneralSettingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 SettingRow(
                     title: "Launch at Login",
-                    subtitle: "Start ContextScribe when you sign in"
+                    subtitle: "Start ContextScribe when you log in"
                 ) {
                     Toggle("", isOn: Binding(
                         get: { appState.launchAtLogin },
@@ -968,22 +968,8 @@ struct GeneralSettingsView: View {
                 }
             }
 
-            // Global Hotkey
-            SettingRow(
-                title: "Global Hotkey",
-                subtitle: "Hold or double-tap to record"
-            ) {
-                HStack(spacing: 4) {
-                    Image(systemName: "globe")
-                        .font(.caption)
-                    Text("Fn")
-                        .fontWeight(.medium)
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-                .background(Color(NSColor.controlBackgroundColor))
-                .cornerRadius(6)
-            }
+            // Global Hotkeys
+            HotkeySettingsSection(appState: appState)
 
             // Floating HUD
             SettingRow(
@@ -1056,7 +1042,7 @@ struct DebuggingSettingsView: View {
                             .font(.headline)
                             .foregroundColor(.orange)
 
-                        Text("Capture detailed logs about context, API calls, and performance. Only enable when troubleshooting issues.")
+                        Text("Log context, API calls, and timing for troubleshooting.")
                             .font(.subheadline)
                             .foregroundColor(.orange.opacity(0.8))
                     }
@@ -1077,8 +1063,8 @@ struct DebuggingSettingsView: View {
             // Debug Logs
             if appState.debuggingEnabled {
                 SettingRow(
-                    title: "Keep recordings in Downloads",
-                    subtitle: "Copies each raw recording to Downloads/ContextScribe Recordings so you can inspect it later."
+                    title: "Keep Recordings in Downloads",
+                    subtitle: "Saves a copy of each raw recording to Downloads/ContextScribe Recordings."
                 ) {
                     Toggle("", isOn: $appState.saveRecordingsToDownloads)
                         .labelsHidden()
@@ -1114,7 +1100,7 @@ struct DebuggingSettingsView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {
                             if appState.debugLogs.isEmpty {
-                                Text("No logs yet. Perform a dictation to see debug information here.")
+                                Text("No logs yet. Dictate to capture debug entries.")
                                     .font(.subheadline)
                                     .foregroundColor(.secondary)
                                     .padding()
@@ -1237,7 +1223,7 @@ struct PermissionsHeaderView: View {
                 Button {
                     onRefreshStatuses()
                 } label: {
-                    Label("Refresh status", systemImage: "arrow.clockwise")
+                    Label("Refresh Status", systemImage: "arrow.clockwise")
                         .font(.subheadline)
                 }
                 .buttonStyle(.borderless)
@@ -1246,14 +1232,14 @@ struct PermissionsHeaderView: View {
             HStack(spacing: 12) {
                 PermissionStatusCard(
                     title: "Microphone",
-                    description: "Required to capture your dictation audio.",
+                    description: "Required to record audio.",
                     status: microphoneStatus,
                     action: onRequestMicrophone
                 )
 
                 PermissionStatusCard(
                     title: "Accessibility",
-                    description: "Needed to read window titles and paste text for you.",
+                    description: "Required to read window context and paste text.",
                     status: accessibilityStatus,
                     action: onRequestAccessibility
                 )
@@ -1352,6 +1338,113 @@ private extension PermissionStatus {
         case .denied:
             return "Request Again"
         }
+    }
+}
+
+/// Editable list of dictation hotkeys. Each hotkey is a chord of modifier keys, toggled
+/// with chips rather than recorded from the keyboard, so editing never triggers dictation.
+struct HotkeySettingsSection: View {
+    @ObservedObject var appState: AppState
+
+    /// Offered by "Add Hotkey", in order, skipping ones already configured.
+    private static let suggestions: [Hotkey] = [
+        .fn, .controlCommand, Hotkey([.control, .option]), Hotkey([.option, .command]),
+        Hotkey([.control, .shift]), Hotkey([.control, .option, .command]),
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            SettingRow(
+                title: "Global Hotkeys",
+                subtitle: "Hold to record, double-tap to latch, triple-tap to toggle accumulation"
+            ) {
+                Button("Add Hotkey") { addHotkey() }
+                    .disabled(nextSuggestion == nil)
+            }
+
+            ForEach(Array(appState.hotkeys.enumerated()), id: \.element) { index, hotkey in
+                HStack(spacing: 6) {
+                    ForEach(Hotkey.orderedModifiers, id: \.symbol) { modifier in
+                        modifierChip(modifier, in: hotkey, at: index)
+                    }
+                    Text(hotkey.spokenName)
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                        .padding(.leading, 6)
+                    Spacer()
+                    Button {
+                        removeHotkey(at: index)
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .disabled(appState.hotkeys.count <= 1)
+                    .help(appState.hotkeys.count <= 1 ? "Keep at least one hotkey" : "Remove this hotkey")
+                }
+            }
+
+            Text("Each hotkey is the exact set of modifiers held together. Pressing another key while holding one cancels it, so shortcuts such as ⌃⌘F still work.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func modifierChip(
+        _ modifier: (flag: NSEvent.ModifierFlags, symbol: String, name: String),
+        in hotkey: Hotkey,
+        at index: Int
+    ) -> some View {
+        let isOn = hotkey.modifiers.contains(modifier.flag)
+        var toggled = hotkey.modifiers
+        if isOn { toggled.remove(modifier.flag) } else { toggled.insert(modifier.flag) }
+        let candidate = Hotkey(toggled)
+        // Block edits that would leave an empty chord or duplicate another hotkey.
+        let allowed = !candidate.isEmpty && !appState.hotkeys.contains(candidate)
+
+        // Not `.disabled`: that would also fade a chip that is on but can't be turned off.
+        return Button {
+            guard allowed else { return }
+            replaceHotkey(at: index, with: candidate)
+        } label: {
+            Text(modifier.symbol)
+                .fontWeight(.medium)
+                .frame(minWidth: 22)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .background(isOn ? Color.accentColor : Color(NSColor.controlBackgroundColor))
+                .foregroundColor(isOn ? .white : .primary)
+                .cornerRadius(5)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 5)
+                        .stroke(Color.secondary.opacity(isOn ? 0 : 0.4), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+        .opacity(allowed || isOn ? 1 : 0.4)
+        .help(allowed ? modifier.name : (isOn ? "A hotkey needs at least one key" : "Already used by another hotkey"))
+    }
+
+    private var nextSuggestion: Hotkey? {
+        Self.suggestions.first { !appState.hotkeys.contains($0) }
+    }
+
+    private func addHotkey() {
+        guard let hotkey = nextSuggestion else { return }
+        appState.hotkeys.append(hotkey)
+        appState.saveSettings()
+    }
+
+    private func replaceHotkey(at index: Int, with hotkey: Hotkey) {
+        guard appState.hotkeys.indices.contains(index) else { return }
+        appState.hotkeys[index] = hotkey
+        appState.saveSettings()
+    }
+
+    private func removeHotkey(at index: Int) {
+        guard appState.hotkeys.count > 1, appState.hotkeys.indices.contains(index) else { return }
+        appState.hotkeys.remove(at: index)
+        appState.saveSettings()
     }
 }
 

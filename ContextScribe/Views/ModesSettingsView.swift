@@ -107,7 +107,7 @@ struct ModesSettingsView: View {
                 }
             }
         } message: {
-            Text("This will reset the prompt rules and app associations to their original defaults. This cannot be undone.")
+            Text("This resets the formatting rules and app associations to their defaults. This cannot be undone.")
         }
     }
 
@@ -314,7 +314,7 @@ struct ModeDetailView: View {
                     }
                 }
 
-                Text("These rules are included in the AI prompt to control how your dictation is formatted:")
+                Text("Included in the refinement prompt to control how dictation is formatted.")
                     .font(.caption)
                     .foregroundColor(.secondary)
 

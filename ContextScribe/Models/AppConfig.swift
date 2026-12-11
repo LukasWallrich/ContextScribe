@@ -94,7 +94,10 @@ public static func systemPrompt(
     let modeSpecificRules = customFormattingRules?
         .trimmingCharacters(in: .whitespacesAndNewlines)
     let activeFormattingRules: String = {
-        guard let modeSpecificRules, !modeSpecificRules.isEmpty else {
+        // Built-in modes store their profile's default rules as their own, so skip mode rules
+        // that only repeat the defaults; otherwise the prompt carries them twice.
+        guard let modeSpecificRules, !modeSpecificRules.isEmpty,
+              modeSpecificRules != defaultRules.trimmingCharacters(in: .whitespacesAndNewlines) else {
             return defaultRules
         }
         return """
@@ -286,6 +289,8 @@ internal static func defaultFormattingRules(for profileName: String) -> String {
         public static let useLocalTranscription: Bool = false
         /// In local mode, send Nano's text (not audio) to the refinement model for cleanup.
         public static let localPostProcessing: Bool = true
+        /// Fn for Mac keyboards; ⌃⌘ works on any keyboard.
+        public static let hotkeys: [Hotkey] = [.fn, .controlCommand]
     }
 
     // MARK: - Helper Methods

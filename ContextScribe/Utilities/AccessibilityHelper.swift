@@ -15,7 +15,7 @@ public final class AccessibilityHelper {
         public var errorDescription: String? {
             switch self {
             case .permissionDenied:
-                return "Accessibility permission denied. Please enable in System Settings > Privacy & Security > Accessibility."
+                return "Accessibility permission denied. Enable it in System Settings → Privacy & Security → Accessibility."
             case .noFrontmostApp:
                 return "No frontmost application found"
             case .failedToGetElement(let element):
