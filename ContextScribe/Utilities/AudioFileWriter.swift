@@ -14,7 +14,7 @@ public final class AudioFileWriter {
         public var errorDescription: String? {
             switch self {
             case .writerInitializationFailed(let reason):
-                return "Audio file writer init failed: \(reason)"
+                return "Audio file writer initialization failed: \(reason)"
             case .writeFailed(let reason):
                 return "Write failed: \(reason)"
             case .fileNotFound:

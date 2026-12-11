@@ -255,7 +255,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         // Accumulation mode section
         let accumulation = AccumulationManager.shared
         let accumulateToggle = NSMenuItem(
-            title: "Accumulate dictations (triple-tap hotkey)",
+            title: "Accumulate Dictations (triple-tap hotkey)",
             action: #selector(toggleAccumulationMode),
             keyEquivalent: ""
         )
@@ -274,7 +274,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             menu.addItem(headerItem)
 
             let copyItem = NSMenuItem(
-                title: "  Copy all to clipboard",
+                title: "  Copy All to Clipboard",
                 action: #selector(copyAccumulatedBuffer),
                 keyEquivalent: ""
             )
@@ -282,7 +282,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             menu.addItem(copyItem)
 
             let clearItem = NSMenuItem(
-                title: "  Clear buffer",
+                title: "  Clear Buffer",
                 action: #selector(clearAccumulatedBuffer),
                 keyEquivalent: ""
             )
@@ -290,7 +290,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             menu.addItem(clearItem)
 
             let keepItem = NSMenuItem(
-                title: "  Keep accumulating after copy",
+                title: "  Keep Accumulating After Copy",
                 action: #selector(toggleKeepAccumulating),
                 keyEquivalent: ""
             )
@@ -314,7 +314,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             keyEquivalent: ""
         )
         localItem.state = localOn ? .on : .off
-        localItem.toolTip = "Transcribe on this Mac with Cohere Transcribe 2 Nano; audio never leaves the Mac"
+        localItem.toolTip = "Transcribe on-device with Cohere Transcribe 2 Nano; audio never leaves your Mac"
         menu.addItem(localItem)
 
         let cleanupItem = NSMenuItem(
@@ -325,7 +325,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         cleanupItem.state = (localOn && cleanupOn) ? .on : .off
         cleanupItem.indentationLevel = 1
         cleanupItem.toolTip = localOn
-            ? "Send the local transcript text (not audio) for vocabulary, punctuation and mode fixes"
+            ? "Send the local transcript text (not audio) to apply vocabulary, context, snippets, and mode rules"
             : "Available when transcribing locally"
         menu.addItem(cleanupItem)
         menuLocalSnapshot = (localOn, cleanupOn, cleanupModel)
@@ -363,7 +363,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
 
     
     private var hotkeyTooltip: String {
-        "ContextScribe - Hold or double-tap \(Hotkey.listDescription(hotkeyTracker.hotkeys)) to dictate"
+        "ContextScribe — Hold or double-tap \(Hotkey.listDescription(hotkeyTracker.hotkeys)) to dictate"
     }
 
     /// Applies an edited hotkey list from Settings. Clears any half-finished gesture.

@@ -24,7 +24,7 @@
 
 	<!-- System Requirements -->
 	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
+	<string>14.0</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 
@@ -42,7 +42,7 @@
 	<key>NSAppleEventsUsageDescription</key>
 	<string>ContextScribe needs automation access to paste transcribed text.</string>
 	<key>NSAccessibilityUsageDescription</key>
-	<string>ContextScribe needs accessibility access to detect the active window and application context.</string>
+	<string>ContextScribe needs accessibility access to read active window context and paste transcribed text.</string>
 
 	<!-- Launch Item -->
 	<key>SMLoginItemEnabled</key>

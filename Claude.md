@@ -7,7 +7,7 @@ Unit tests do not exercise real capture. After changing `AudioEngineService`, `A
 
 ## Routing
 `DictationCoordinator.processRecording` picks one route per dictation:
-- **One-pass**: audio plus prompt in a single `chat/completions` call (Gemini audio models; `shouldUseSinglePass`).
+- **One-pass**: audio plus prompt in a single `chat/completions` call (Gemini and OpenAI `gpt-audio-*` models; `shouldUseSinglePass`).
 - **Two-step**: `audio/transcriptions` (default `gpt-transcribe`; custom vocabulary goes as `keywords[]`), then `TranscriptionService.refine()` with `AppConfig.systemPrompt`. Refinement errors fall back to the raw text.
 - **Local**: Cohere Transcribe 2 Nano on-device (below), then optionally `refine()`. Local mode never uses the fallback provider, so audio stays on the Mac.
 

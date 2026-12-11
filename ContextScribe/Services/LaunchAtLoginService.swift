@@ -101,7 +101,7 @@ public enum LaunchAtLoginError: Error, LocalizedError {
         case .unregistrationFailed:
             return "Failed to disable Launch at Login"
         case .requiresApproval:
-            return "macOS needs your approval in System Settings → General → Login Items → Allow ContextScribe under \"Allow in Background\"."
+            return "Approve ContextScribe in System Settings → General → Login Items under \"Allow in Background\"."
         }
     }
 }

@@ -218,9 +218,9 @@ public final class DictationCoordinator: ObservableObject {
             logHandler?(DebugLog(event: "Recording Blocked", details: ["error": "No accessibility permission"]))
             contextManager.requestAccessibilityPermission()
             NotificationHelper.showNotification(
-                body: "Enable Accessibility access for ContextScribe to read context and paste results."
+                body: "Enable Accessibility access for ContextScribe to read context and paste text."
             )
-            onHUDStateChange?(.error(message: "Enable accessibility"))
+            onHUDStateChange?(.error(message: "Enable Accessibility"))
             return
         }
 
@@ -229,9 +229,9 @@ public final class DictationCoordinator: ObservableObject {
             lastError = "Microphone permission denied"
             logHandler?(DebugLog(event: "Recording Failed", details: ["error": "No microphone permission"]))
             NotificationHelper.showNotification(
-                body: "Allow microphone access for ContextScribe to capture your dictation."
+                body: "Allow Microphone access for ContextScribe to record dictation."
             )
-            onHUDStateChange?(.error(message: "No mic permission"))
+            onHUDStateChange?(.error(message: "No microphone permission"))
             return
         }
 
@@ -244,7 +244,7 @@ public final class DictationCoordinator: ObservableObject {
         let shouldUseSinglePass = route.shouldUseSinglePass
 
         if !useLocalTranscription && providerNeedsSinglePass && !singlePassModelCapable {
-            lastError = "Single-pass model required for this provider"
+            lastError = "One-pass model required for this provider"
             logHandler?(DebugLog(
                 event: "Recording Blocked",
                 details: ["error": "Provider requires single-pass model but current model is incompatible"]
@@ -620,7 +620,7 @@ public final class DictationCoordinator: ObservableObject {
                 // than an opaque API/no-key error.
                 guard transcriptionService.supportsAudioTranscriptionsEndpoint(baseURL: apiBaseURL) else {
                     throw TranscriptionService.TranscriptionError.apiError(
-                        "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable single-pass mode in Settings → Account & API, or switch to an OpenAI-compatible transcription endpoint."
+                        "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable One-Pass mode in Settings → Account & API, or switch to an OpenAI-compatible transcription endpoint."
                     )
                 }
                 let rawText = try await transcriptionService.transcribe(
@@ -713,7 +713,7 @@ public final class DictationCoordinator: ObservableObject {
                 }
             } else if providerNeedsSinglePass && !singlePassModelCapable {
                 throw TranscriptionService.TranscriptionError.apiError(
-                    "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable single-pass mode in Settings → Account & API and choose a compatible audio model, or switch to an OpenAI-compatible transcription endpoint."
+                    "The current API endpoint does not support two-step transcription (no /audio/transcriptions endpoint). Enable One-Pass mode in Settings → Account & API and choose a compatible audio model, or switch to an OpenAI-compatible transcription endpoint."
                 )
             } else if shouldUseSinglePass {
                 do {

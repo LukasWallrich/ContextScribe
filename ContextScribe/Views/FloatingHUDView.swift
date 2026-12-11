@@ -660,7 +660,7 @@ struct HUDContentView: View {
         case .recording(let profile, _, _):
             return profile
         case .inactivityPrompt:
-            return "Release hotkey to stop"
+            return "Release or double-tap hotkey to stop"
         case .transcribing:
             return "Converting speech to text"
         case .refining:

@@ -15,7 +15,7 @@ struct VocabularySnippetsView: View {
                     Text("Custom Vocabulary")
                         .font(.headline)
 
-                    Text("Add words or phrases that the AI should recognize correctly. Paste multiple words separated by commas, semicolons, or newlines.")
+                    Text("Words or phrases to spell accurately. Separate multiple entries with commas, semicolons, or newlines.")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
@@ -102,7 +102,7 @@ struct VocabularySnippetsView: View {
                         .buttonStyle(.bordered)
                     }
 
-                    Text("Create text snippets that expand when you say \"Insert [snippet name]\" or \"Paste [snippet name]\". You can also say \"my\" before the name, e.g. \"Insert my linkedin\".")
+                    Text("Expand reusable text when you say \"Insert [name]\" or \"Paste [name]\" (\"my\" is optional, e.g., \"Insert my linkedin\").")
                         .font(.caption)
                         .foregroundColor(.secondary)
 
@@ -184,7 +184,7 @@ struct VocabularySnippetsView: View {
                             .font(.caption)
                             .foregroundColor(.secondary)
                     } else {
-                        Text("No snippets created yet. Add one to get started!")
+                        Text("No snippets added yet.")
                             .font(.subheadline)
                             .foregroundColor(.secondary)
                             .padding()
@@ -333,7 +333,7 @@ struct AddSnippetSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Snippet Key")
                     .font(.headline)
-                Text("What you'll say to trigger it (e.g., \"cal link\", \"email sig\")")
+                Text("Name spoken after \"Insert\" or \"Paste\" (e.g., \"cal link\", \"email sig\")")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 TextField("e.g., cal link", text: $key)
@@ -343,7 +343,7 @@ struct AddSnippetSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Snippet Content")
                     .font(.headline)
-                Text("The text that will be inserted")
+                Text("Text to insert")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 TextEditor(text: $content)
@@ -408,7 +408,7 @@ struct EditSnippetSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Snippet Key")
                     .font(.headline)
-                Text("What you'll say to trigger it (e.g., \"cal link\", \"email sig\")")
+                Text("Name spoken after \"Insert\" or \"Paste\" (e.g., \"cal link\", \"email sig\")")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 TextField("e.g., cal link", text: $key)
@@ -418,7 +418,7 @@ struct EditSnippetSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Snippet Content")
                     .font(.headline)
-                Text("The text that will be inserted")
+                Text("Text to insert")
                     .font(.caption)
                     .foregroundColor(.secondary)
                 TextEditor(text: $content)

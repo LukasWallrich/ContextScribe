@@ -14,7 +14,7 @@ public final class InjectionService {
         public var errorDescription: String? {
             switch self {
             case .clipboardBackupFailed:
-                return "Failed to backup clipboard"
+                return "Failed to back up clipboard"
             case .pasteSimulationFailed:
                 return "Failed to simulate paste command"
             }
