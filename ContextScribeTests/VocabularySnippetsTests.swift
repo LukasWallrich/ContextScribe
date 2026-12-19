@@ -90,7 +90,7 @@ final class VocabularySnippetsTests: XCTestCase {
 
         let promptString = manager.toPromptString()
         XCTAssertNotNil(promptString)
-        XCTAssertTrue(promptString!.contains("Custom Vocabulary"))
+        XCTAssertEqual(promptString, "API, BMW, macOS")
         XCTAssertTrue(promptString!.contains("BMW"))
         XCTAssertTrue(promptString!.contains("API"))
         XCTAssertTrue(promptString!.contains("macOS"))
@@ -211,15 +211,15 @@ final class VocabularySnippetsTests: XCTestCase {
         XCTAssertNil(promptString)
     }
 
-    func testToPromptStringTruncatesLongContent() {
+    func testToPromptStringKeepsLongContent() {
         let manager = SnippetManager()
         let longContent = String(repeating: "a", count: 200)
         manager.addSnippet(Snippet(key: "long", content: longContent))
 
         let promptString = manager.toPromptString()
         XCTAssertNotNil(promptString)
-        // Should be truncated to ~100 chars + "..."
-        XCTAssertTrue(promptString!.contains("..."))
+        // The model expands snippets, so it must see the whole content.
+        XCTAssertTrue(promptString!.contains(longContent))
     }
 
     func testSuggestedSnippets() {

@@ -69,6 +69,9 @@ final class LocalTranscriptionServiceTests: XCTestCase {
         try sayPhrases.run()
         sayPhrases.waitUntilExit()
         let pcm = try Self.pcmData(ofWAV: phrases)
+        // Speech synthesis can outlast the 3 s idle timeout on a busy Mac, and previews never
+        // restart the helper, so make sure it is running.
+        _ = try await service.transcribe(audioFile: wav, language: "en")
         let growing = dir.appendingPathComponent("growing.wav")
         try Self.streamingWAVHeader().write(to: growing)
         let handle = try FileHandle(forWritingTo: growing)
@@ -85,6 +88,18 @@ final class LocalTranscriptionServiceTests: XCTestCase {
         XCTAssertTrue(live.lowercased().contains("report"), "Got: \(live)")
         XCTAssertTrue(live.lowercased().contains("monday"), "Got: \(live)")
         XCTAssertLessThan(slowest, 1.0, "slowest live update took \(slowest)s")
+
+        // Finishing the recording reuses the live session: the phrase before the pause is
+        // already committed, so only the rest is transcribed. A second final request has no
+        // session left and falls back to a full pass (of a closed file: a full pass cannot
+        // read the stale sizes of one still being written).
+        let events = EventLog()
+        service.logHandler = { events.append($0) }
+        let finished = try await service.transcribe(audioFile: growing, language: "en", finishingLiveSession: "test")
+        XCTAssertTrue(finished.lowercased().contains("report") && finished.lowercased().contains("monday"), "Got: \(finished)")
+        _ = try await service.transcribe(audioFile: phrases, language: "en", finishingLiveSession: "test")
+        XCTAssertEqual(events.finalPasses, ["yes", "no (full pass)"])
+        service.logHandler = nil
 
         // Same, but written by the app's own AudioFileWriter (AVAudioFile), kept open, in
         // 0.1 s buffers as the tap delivers them: checks what is on disk mid-recording.
@@ -125,6 +140,16 @@ final class LocalTranscriptionServiceTests: XCTestCase {
         let text = try await service.transcribeLive(
             recording: URL(fileURLWithPath: "/nonexistent.wav"), session: "s", language: "en")
         XCTAssertEqual(text, "", "Previews must not start the helper or queue behind model loading")
+    }
+
+    private final class EventLog: @unchecked Sendable {
+        private let lock = NSLock()
+        private var logs: [DebugLog] = []
+        func append(_ log: DebugLog) { lock.lock(); logs.append(log); lock.unlock() }
+        var finalPasses: [String] {
+            lock.lock(); defer { lock.unlock() }
+            return logs.filter { $0.event == "Local Final Pass" }.compactMap { $0.details["reused_live_preview"] }
+        }
     }
 
     private static func pcmData(ofWAV url: URL) throws -> Data {

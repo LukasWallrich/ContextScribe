@@ -41,7 +41,7 @@ public struct CustomVocabularyManager: Codable {
     public func toPromptString() -> String? {
         guard !words.isEmpty else { return nil }
         let sortedWords = words.sorted(by: { $0.lowercased() < $1.lowercased() })
-        return "**Custom Vocabulary (for disambiguation):** \(sortedWords.joined(separator: ", "))"
+        return sortedWords.joined(separator: ", ")
     }
 
     // MARK: - Persistence

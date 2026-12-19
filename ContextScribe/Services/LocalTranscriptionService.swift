@@ -109,11 +109,15 @@ public final class LocalTranscriptionService: @unchecked Sendable {
 
     /// Transcribes a recording and returns cleaned text. Retries once if the helper had
     /// just exited (idle timeout racing the request).
-    public func transcribe(audioFile: URL, language: String) async throws -> String {
+    ///
+    /// `finishingLiveSession` names the live preview session of this recording: the helper
+    /// then keeps the phrases it already committed and transcribes only the audio after the
+    /// last one. Without a matching session (preview off, helper restarted) it runs a full pass.
+    public func transcribe(audioFile: URL, language: String, finishingLiveSession: String? = nil) async throws -> String {
         do {
-            return try await send(audioFile: audioFile, language: language)
+            return try await send(audioFile: audioFile, language: language, finalSession: finishingLiveSession)
         } catch LocalTranscriptionError.helperExited {
-            return try await send(audioFile: audioFile, language: language)
+            return try await send(audioFile: audioFile, language: language, finalSession: finishingLiveSession)
         }
     }
 
@@ -138,7 +142,7 @@ public final class LocalTranscriptionService: @unchecked Sendable {
 
     // MARK: - Helper process
 
-    private func send(audioFile: URL, language: String, liveSession: String? = nil) async throws -> String {
+    private func send(audioFile: URL, language: String, liveSession: String? = nil, finalSession: String? = nil) async throws -> String {
         let id = UUID()
         let text: String = try await withCheckedThrowingContinuation { continuation in
             queue.async {
@@ -154,6 +158,7 @@ public final class LocalTranscriptionService: @unchecked Sendable {
                         "mode": "clean",
                     ]
                     if let liveSession { request["live"] = liveSession }
+                    if let finalSession { request["final"] = finalSession }
                     var line = try JSONSerialization.data(withJSONObject: request)
                     line.append(0x0A)
                     self.pending.append(Pending(id: id, continuation: continuation))
@@ -238,6 +243,9 @@ public final class LocalTranscriptionService: @unchecked Sendable {
             }
             guard !pending.isEmpty else { continue }
             let next = pending.removeFirst()
+            if let reused = object["reused_live"] as? Bool {
+                log("Local Final Pass", ["reused_live_preview": reused ? "yes" : "no (full pass)"])
+            }
             if let text = object["text"] as? String {
                 next.continuation.resume(returning: text)
             } else {

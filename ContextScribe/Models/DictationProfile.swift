@@ -54,6 +54,7 @@ public enum DictationProfile: String, Codable, CaseIterable {
         "com.jetbrains.pycharm": .code,
         "net.kovidgoyal.kitty": .code,
         "com.github.wez.wezterm": .code,
+        "com.t3tools.t3code": .code,
 
         // Chat & messaging
         "com.tinyspeck.slackmacgap": .chat,

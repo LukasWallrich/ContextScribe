@@ -128,12 +128,9 @@ public class SnippetManager: ObservableObject, Codable {
     public func toPromptString() -> String? {
         guard !snippets.isEmpty else { return nil }
 
+        // Full content: the model does the expansion, so a truncated snippet would be pasted truncated.
         let snippetList = snippets.map { snippet in
-            // Truncate content for prompt to avoid token bloat
-            let truncatedContent = snippet.content.count > 100
-                ? snippet.content.prefix(100) + "..."
-                : snippet.content
-            return "\"\(snippet.key)\": \"\(truncatedContent)\""
+            "\"\(snippet.key)\": \"\(snippet.content)\""
         }.joined(separator: "\n")
 
         return snippetList

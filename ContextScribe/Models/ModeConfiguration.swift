@@ -35,32 +35,33 @@ public struct ModeConfiguration: Codable, Identifiable, Equatable {
 // MARK: - Default Mode Configurations
 
 extension ModeConfiguration {
-    /// Default prompt rules for the Standard mode
-    public static let standardPromptRules = """
-        Standard punctuation and grammar. Use proper capitalization at the start of sentences. \
-        Add periods at the end of complete sentences. Use commas where grammatically appropriate.
-        """
+    /// Built-in rules shipped before the 2026-12-18 prompt rewrite. A saved built-in mode still
+    /// holding one of these unedited is moved to the current default on load; edited rules stay.
+    static let legacyDefaultRules: [String: [String]] = [
+        "standard": ["""
+            1. **Clarity:** Use sophisticated punctuation (em-dashes, semicolons) where appropriate.
+            2. **Layout:** Focus on clean, logical paragraph breaks.
+            """],
+        "email": ["""
+            1. **Professional Layout:** Ensure clear paragraphing and standard sentence-case.
+            2. **Integrity:** Do not change the user's level of formality.
+            """],
+        "code": ["""
+            1. **Token Dominance:** Prioritize context tokens for variables/files.
+            2. **Formatting:** Use monospace-friendly punctuation. Do not capitalize code fragments.
+            """],
+        "chat": ["""
+            1. **Casual Casing:** Use lowercase as the default. Capitalize proper nouns and "I".
+            2. **Expressiveness:** Add relevant emojis where they naturally fit the sentiment or tone.
+            3. **Shortcuts:** Keep common chat abbreviations (e.g., "lol", "brb").
+            """]
+    ]
 
-    /// Default prompt rules for the Email mode
-    public static let emailPromptRules = """
-        Ensure proper capitalization and sentence structure for professional communication. \
-        Use formal punctuation. Preserve greetings and sign-offs. \
-        Capitalize proper nouns and the first word of sentences.
-        """
-
-    /// Default prompt rules for the Code mode
-    public static let codePromptRules = """
-        Do not auto-capitalize or add periods. Preserve technical terminology exactly as spoken. \
-        Keep case sensitivity for variable names and identifiers. \
-        Use technical formatting (camelCase, snake_case) when context suggests it.
-        """
-
-    /// Default prompt rules for the Chat mode
-    public static let chatPromptRules = """
-        Use lowercase except for proper nouns. Remove period at end of messages. \
-        Allow common abbreviations and informal language. \
-        Emojis are acceptable when the tone suggests it.
-        """
+    /// Compares rules line by line, ignoring surrounding whitespace.
+    static func normalizedRules(_ rules: String) -> String {
+        rules.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }.joined(separator: "\n")
+    }
 
     /// All built-in default modes
     public static let defaultModes: [ModeConfiguration] = [
@@ -104,7 +105,8 @@ extension ModeConfiguration {
                 "com.jetbrains.intellij",
                 "com.jetbrains.pycharm",
                 "net.kovidgoyal.kitty",
-                "com.github.wez.wezterm"
+                "com.github.wez.wezterm",
+                "com.t3tools.t3code"
             ],
             isBuiltIn: true,
             iconName: "chevron.left.forwardslash.chevron.right",
@@ -157,6 +159,11 @@ public class ModeManager: ObservableObject {
                     // Keep built-in flag but update other properties
                     var updatedMode = savedMode
                     updatedMode.isBuiltIn = mergedModes[index].isBuiltIn
+                    let legacy = ModeConfiguration.legacyDefaultRules[savedMode.id] ?? []
+                    if legacy.map(ModeConfiguration.normalizedRules)
+                        .contains(ModeConfiguration.normalizedRules(savedMode.promptRules)) {
+                        updatedMode.promptRules = mergedModes[index].promptRules
+                    }
                     mergedModes[index] = updatedMode
                 } else if !savedMode.isBuiltIn {
                     // Add custom modes

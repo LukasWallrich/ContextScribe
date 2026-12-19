@@ -47,6 +47,21 @@ public struct ContextData: Codable, Equatable {
         )
     }
 
+    /// The reference data the model sees: app, window title and clipboard only. A literal
+    /// "</context>" in the clipboard is broken up so it cannot close the prompt's context block.
+    public func promptJSONString() -> String {
+        var fields: [String: String] = [:]
+        if let appName { fields["appName"] = appName }
+        if let windowTitle { fields["windowTitle"] = windowTitle }
+        if let clipboardText { fields["clipboardText"] = clipboardText }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        guard let data = try? encoder.encode(fields), let json = String(data: data, encoding: .utf8) else {
+            return "{}"
+        }
+        return json.replacingOccurrences(of: "</context>", with: "<\\/context>")
+    }
+
     /// Converts context data to JSON string for API payload
     /// - Returns: JSON string representation, or nil if encoding fails
     public func toJSONString() -> String? {
