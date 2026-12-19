@@ -22,6 +22,11 @@ pause (transcribed once), and re-transcribes only the phrase in progress, so eac
 update stays fast however long the dictation runs. This follows Simon Willison's
 live mode for Cohere Transcribe 2 (https://simonwillison.net/2026/Dec/7/transcribe-2/).
 
+A request with "final": "<session id>" for the finished recording reuses that live
+session: committed phrases are kept and only the audio after the last commit is
+transcribed. Without a matching session it falls back to a full pass. The reply adds
+"reused_live": true or false.
+
 The first run downloads about 0.9 GB into the Hugging Face cache.
 """
 
@@ -154,11 +159,19 @@ def serve(model, idle_timeout: float) -> int:
             if req.get("live"):
                 if live is None or live.id != req["live"]:
                     live = LiveSession(req["live"])
-                text = live.update(model, read_growing_wav(req["audio"]), language, mode)
+                reply({"text": live.update(model, read_growing_wav(req["audio"]), language, mode)})
+            elif req.get("final") and live is not None and live.id == req["final"]:
+                # The live preview already holds this recording's phrases up to the last
+                # pause: transcribe only the rest, so finishing no longer grows with length.
+                session, live = live, None
+                reply({"text": session.update(model, read_growing_wav(req["audio"]), language, mode),
+                       "reused_live": True})
             else:
                 live = None
-                text = transcribe(model, req["audio"], language, mode)
-            reply({"text": text})
+                result = {"text": transcribe(model, req["audio"], language, mode)}
+                if req.get("final"):
+                    result["reused_live"] = False
+                reply(result)
         except Exception as exc:  # keep serving after a bad request
             reply({"error": f"{type(exc).__name__}: {exc}"})
     return 0

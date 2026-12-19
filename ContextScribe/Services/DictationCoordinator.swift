@@ -675,9 +675,12 @@ public final class DictationCoordinator: ObservableObject {
                 // optional cleanup pass (text only, never audio) applies vocabulary, context,
                 // snippets and mode rules.
                 let localStart = Date()
+                // The live preview's session is named after the recording file; reusing it
+                // means only the audio after its last committed phrase is transcribed now.
                 let localText = try await localTranscriptionService.transcribe(
                     audioFile: audioURL,
-                    language: language
+                    language: language,
+                    finishingLiveSession: audioURL.lastPathComponent
                 )
                 logHandler?(DebugLog(
                     event: "Local Transcription Completed",
