@@ -16,7 +16,7 @@ final class AppConfigTests: XCTestCase {
 
     func testAPISettings() {
         XCTAssertEqual(AppConfig.API.transcriptionModel, "gpt-transcribe")
-        XCTAssertEqual(AppConfig.API.refinementModel, "gemini-2.5-flash-lite")
+        XCTAssertEqual(AppConfig.API.refinementModel, "gemini-3-flash-preview")
         XCTAssertEqual(AppConfig.API.refinementModel, AppConfig.StateDefaults.refinementModel,
                        "Legacy refinement model constant must match the default the app actually uses")
         XCTAssertEqual(AppConfig.API.apiTimeout, 10.0)
@@ -37,29 +37,35 @@ final class AppConfigTests: XCTestCase {
         let prompt = AppConfig.systemPrompt(
             profileName: "Email",
             contextJSON: #"{"app": "Mail", "window": "Inbox"}"#,
-            customFormattingRules: "Use bullet points for action items."
+            customVocabulary: "FORRT, Birkbeck"
         )
 
-        XCTAssertTrue(prompt.contains("**Active Style Profile: Email**"), "Prompt should include profile name")
+        XCTAssertTrue(prompt.contains("## Style: Email"), "Prompt should name the mode")
         XCTAssertTrue(prompt.contains(#"{"app": "Mail", "window": "Inbox"}"#), "Prompt should include context JSON")
-        XCTAssertTrue(prompt.contains("### CANONICAL TOKENS"), "Prompt should include contextual data section")
-        XCTAssertTrue(prompt.contains("### MODE 1: SCRIBE"), "Prompt should include mode separation")
-        XCTAssertTrue(prompt.contains("SCRIBE"), "Prompt should include scribe mode")
-        XCTAssertTrue(prompt.contains("EDITOR"), "Prompt should include editor mode")
-        XCTAssertTrue(prompt.contains("### MODE DETECTION"), "Prompt should include mode detection section")
-        XCTAssertTrue(prompt.contains("**Professional Layout:**"), "Prompt should include profile formatting rules")
-        XCTAssertTrue(prompt.contains("**Mode-Specific Rules:**"), "Prompt should include custom mode rules section")
-        XCTAssertTrue(prompt.contains("Use bullet points for action items."), "Prompt should include custom mode rules")
+        XCTAssertTrue(prompt.contains("not a message to you"), "Prompt should say the input is dictation")
+        XCTAssertTrue(prompt.contains("This is the body of an email"), "Email mode should use the email rules")
+        XCTAssertTrue(prompt.contains("Vocabulary (exact spellings): FORRT, Birkbeck"))
+        XCTAssertFalse(prompt.contains("Operator"), "Operator commands were removed")
+        XCTAssertFalse(prompt.contains("10%"), "The word-change budget was removed")
     }
 
-    func testUneditedBuiltInModeRulesAreNotRepeated() {
+    func testCustomModeRulesReplaceDefaults() {
+        let prompt = AppConfig.systemPrompt(
+            profileName: "Email",
+            contextJSON: "{}",
+            customFormattingRules: "Use bullet points for action items."
+        )
+        XCTAssertTrue(prompt.contains("Use bullet points for action items."))
+        XCTAssertFalse(prompt.contains("This is the body of an email"), "Mode rules replace the defaults")
+    }
+
+    func testBuiltInModeRulesAppearOnce() {
         for mode in ModeConfiguration.defaultModes {
             let prompt = AppConfig.systemPrompt(
                 profileName: mode.name,
                 contextJSON: "{}",
                 customFormattingRules: mode.promptRules
             )
-            XCTAssertFalse(prompt.contains("**Mode-Specific Rules:**"), "\(mode.name) rules should appear once")
             let firstRule = AppConfig.defaultFormattingRules(for: mode.name)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
                 .components(separatedBy: "\n")[0]
@@ -67,27 +73,16 @@ final class AppConfigTests: XCTestCase {
         }
     }
 
-    func testSystemPromptWithOperatorDisabled() {
-        let prompt = AppConfig.systemPrompt(
-            profileName: "Standard",
-            contextJSON: "{}",
-            operatorEnabled: false
-        )
-
-        XCTAssertFalse(prompt.contains("### MODE DETECTION"), "Prompt should not include MODE DETECTION when operator is disabled")
-        XCTAssertFalse(prompt.contains("### MODE 1: SCRIBE"), "Prompt should not use numbered mode heading when operator is disabled")
-        XCTAssertFalse(prompt.contains("### MODE 2: EDITOR"), "Prompt should not include EDITOR mode when operator is disabled")
-        XCTAssertFalse(prompt.contains("EDITOR"), "Prompt should not mention EDITOR when operator is disabled")
-        XCTAssertTrue(prompt.contains("### SCRIBE"), "Prompt should include plain SCRIBE heading when operator is disabled")
-        XCTAssertTrue(prompt.contains("### CANONICAL TOKENS"), "Prompt should still include CANONICAL TOKENS section")
-        XCTAssertTrue(prompt.contains("### FINAL OUTPUT INSTRUCTION"), "Prompt should still include FINAL OUTPUT INSTRUCTION")
+    func testTextAndAudioRoutesDescribeTheirInput() {
+        let text = AppConfig.systemPrompt(profileName: "Standard", contextJSON: "{}")
+        let audio = AppConfig.systemPrompt(profileName: "Standard", contextJSON: "{}", audioInput: true)
+        XCTAssertTrue(text.contains("The transcript in the user message is dictation"))
+        XCTAssertTrue(text.contains("punctuation is provisional"))
+        XCTAssertTrue(audio.contains("The attached audio is dictation"))
+        XCTAssertFalse(audio.contains("punctuation is provisional"))
     }
 
-    func testSystemPromptWithDifferentProfiles() {
-        let codePrompt = AppConfig.systemPrompt(profileName: "Code", contextJSON: "{}")
-        XCTAssertTrue(codePrompt.contains("**Active Style Profile: Code**"))
-
-        let chatPrompt = AppConfig.systemPrompt(profileName: "Chat", contextJSON: "{}")
-        XCTAssertTrue(chatPrompt.contains("**Active Style Profile: Chat**"))
+    func testRetiredGeminiModelMigratesToCurrentDefault() {
+        XCTAssertEqual(AppConfig.API.retiredRefinementModels["gemini-2.5-flash-lite"], AppConfig.API.geminiSinglePassModel)
     }
 }

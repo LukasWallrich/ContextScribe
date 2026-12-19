@@ -94,7 +94,6 @@ public final class DictationCoordinator: ObservableObject {
     }
     public var transcriptionModel = AppConfig.API.transcriptionModel
     public var refinementModel = AppConfig.API.refinementModel
-    public var operatorEnabled = true
     public var useSinglePass = false
     public var showLiveTranscriptionPreview = true
     public var modeManager: ModeManager?
@@ -543,6 +542,10 @@ public final class DictationCoordinator: ObservableObject {
             DispatchQueue.main.async { [weak self] in self?.isProcessing = false }
         }
 
+        // The mode chosen for this dictation (override, else detected from the app). Kept outside
+        // the `do` so the provider fallback uses the same mode after the override is cleared.
+        var resolvedMode: ModeConfiguration? = modeOverride
+
         do {
             // Gather context
             let clipboardAge = clipboardMonitor?.clipboardAge()
@@ -568,6 +571,7 @@ public final class DictationCoordinator: ObservableObject {
             // Check if there's a mode override set
             if let override = modeOverride {
                 customFormattingRules = override.promptRules
+                resolvedMode = override
 
                 logHandler?(DebugLog(
                     event: "Using Mode Override",
@@ -580,6 +584,7 @@ public final class DictationCoordinator: ObservableObject {
             } else if let modeManager = modeManager, let bundleID = context.bundleID {
                 let mode = modeManager.detectMode(from: bundleID)
                 customFormattingRules = mode.promptRules
+                resolvedMode = mode
 
                 logHandler?(DebugLog(
                     event: "Mode Detected",
@@ -642,7 +647,7 @@ public final class DictationCoordinator: ObservableObject {
                         customFormattingRules: customFormattingRules,
                         customVocabulary: customVocabulary,
                         snippetExpansionRules: snippetRules,
-                        operatorEnabled: operatorEnabled
+                        modeName: resolvedMode?.name
                     )
                     return (refinedText, false)
                 } catch {
@@ -668,7 +673,7 @@ public final class DictationCoordinator: ObservableObject {
             if processingRoute.local {
                 // Nano's clean-mode transcript. Nano takes no vocabulary or context, so the
                 // optional cleanup pass (text only, never audio) applies vocabulary, context,
-                // snippets, Operator commands and mode rules.
+                // snippets and mode rules.
                 let localStart = Date()
                 let localText = try await localTranscriptionService.transcribe(
                     audioFile: audioURL,
@@ -693,7 +698,7 @@ public final class DictationCoordinator: ObservableObject {
                             customFormattingRules: customFormattingRules,
                             customVocabulary: customVocabulary,
                             snippetExpansionRules: snippetRules,
-                            operatorEnabled: operatorEnabled
+                            modeName: resolvedMode?.name
                         )
                         refinementFailed = false
                     } catch {
@@ -725,7 +730,7 @@ public final class DictationCoordinator: ObservableObject {
                         customFormattingRules: customFormattingRules,
                         customVocabulary: customVocabulary,
                         snippetExpansionRules: snippetRules,
-                        operatorEnabled: operatorEnabled
+                        modeName: resolvedMode?.name
                     )
                     refinementFailed = false
                 } catch {
@@ -816,9 +821,9 @@ public final class DictationCoordinator: ObservableObject {
                 do {
                     let clipboardAge = clipboardMonitor?.clipboardAge()
                     let fbContext = contextManager.gatherContext(enabled: contextEnabled, clipboardAge: clipboardAge)
-                    let fbCustomRules = modeOverride?.promptRules ?? {
-                        guard let mm = modeManager, let bid = fbContext.bundleID else { return nil as String? }
-                        return mm.detectMode(from: bid).promptRules
+                    let fbMode = resolvedMode ?? {
+                        guard let mm = modeManager, let bid = fbContext.bundleID else { return nil as ModeConfiguration? }
+                        return mm.detectMode(from: bid)
                     }()
                     let fbVocabulary = vocabularyManager?.toPromptString()
                     let fbSnippetRules: String? = {
@@ -831,10 +836,10 @@ public final class DictationCoordinator: ObservableObject {
                         context: fbContext,
                         model: fallbackConfig.model,
                         language: language,
-                        customFormattingRules: fbCustomRules,
+                        customFormattingRules: fbMode?.promptRules,
                         customVocabulary: fbVocabulary,
                         snippetExpansionRules: fbSnippetRules,
-                        operatorEnabled: operatorEnabled
+                        modeName: fbMode?.name
                     )
 
                     transcriptionService.baseURL = savedURL

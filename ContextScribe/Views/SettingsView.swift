@@ -190,18 +190,6 @@ struct DictationSettingsView: View {
                     .foregroundColor(.secondary)
             }
 
-            // Operator Commands
-            SettingRow(
-                title: "Enable Operator Commands",
-                subtitle: "Say \"Operator\" followed by a command to use AI as an editor instead of a transcriptionist."
-            ) {
-                Toggle("", isOn: $appState.operatorEnabled)
-                    .labelsHidden()
-                    .onChange(of: appState.operatorEnabled) { _ in
-                        appState.saveSettings()
-                    }
-            }
-
         }
     }
 
@@ -250,16 +238,16 @@ struct AccountSettingsView: View {
 
     private var onePassModels: [(label: String, tag: String)] {
         [
-            ("gemini-2.5-flash-lite (Recommended)", "gemini-2.5-flash-lite"),
-            ("gemini-3-flash-preview", "gemini-3-flash-preview"),
+            ("gemini-3-flash-preview (Recommended)", "gemini-3-flash-preview"),
+            ("gemini-3.5-flash", "gemini-3.5-flash"),
             ("gpt-audio-mini (OpenAI)", "gpt-audio-mini"),
         ]
     }
 
     private var twoStepModels: [(label: String, tag: String)] {
         [
-            ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite"),
-            ("gemini-3-flash-preview", "gemini-3-flash-preview"),
+            ("gemini-3-flash-preview (Recommended)", "gemini-3-flash-preview"),
+            ("gemini-3.5-flash", "gemini-3.5-flash"),
             ("gpt-6-luna", "gpt-6-luna"),
             ("gpt-4o-mini", "gpt-4o-mini"),
             ("gpt-4o", "gpt-4o"),
@@ -279,8 +267,8 @@ struct AccountSettingsView: View {
             ]
         } else {
             return [
-                ("gemini-2.5-flash-lite", "gemini-2.5-flash-lite"),
                 ("gemini-3-flash-preview", "gemini-3-flash-preview"),
+                ("gemini-3.5-flash", "gemini-3.5-flash"),
             ]
         }
     }
@@ -558,7 +546,7 @@ struct AccountSettingsView: View {
     private func ensureModelCompatibility() {
         let validTags = currentModelList.map { $0.tag }
         if !validTags.contains(appState.refinementModel) {
-            let newDefault = appState.useSinglePass ? "gemini-2.5-flash-lite" : "gemini-2.5-flash-lite"
+            let newDefault = AppConfig.API.geminiSinglePassModel
             appState.refinementModel = newDefault
             autoSetBaseURL(for: newDefault)
         }

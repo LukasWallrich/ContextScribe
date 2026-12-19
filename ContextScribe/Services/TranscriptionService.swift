@@ -253,7 +253,7 @@ public final class TranscriptionService {
         customFormattingRules: String? = nil,
         customVocabulary: String? = nil,
         snippetExpansionRules: String? = nil,
-        operatorEnabled: Bool = true
+        modeName: String? = nil
     ) async throws -> String {
         let startTime = Date()
 
@@ -302,15 +302,15 @@ public final class TranscriptionService {
             throw TranscriptionError.noAPIKey
         }
 
-        let contextJSON = context.toJSONString() ?? "{}"
+        let contextJSON = context.promptJSONString()
         let systemPrompt = AppConfig.systemPrompt(
-            profileName: context.profile.displayName,
+            profileName: modeName ?? context.profile.displayName,
             contextJSON: contextJSON,
             language: language,
             customFormattingRules: customFormattingRules,
             customVocabulary: customVocabulary,
             snippetExpansionRules: snippetExpansionRules,
-            operatorEnabled: operatorEnabled
+            audioInput: true
         )
 
         let audioData = try Data(contentsOf: fileURL)
@@ -430,20 +430,19 @@ public final class TranscriptionService {
         customFormattingRules: String? = nil,
         customVocabulary: String? = nil,
         snippetExpansionRules: String? = nil,
-        operatorEnabled: Bool = true
+        modeName: String? = nil
     ) async throws -> String {
         let startTime = Date()
 
         // Create system prompt with context
-        let contextJSON = context.toJSONString() ?? "{}"
+        let contextJSON = context.promptJSONString()
         let systemPrompt = AppConfig.systemPrompt(
-            profileName: context.profile.displayName,
+            profileName: modeName ?? context.profile.displayName,
             contextJSON: contextJSON,
             language: language,
             customFormattingRules: customFormattingRules,
             customVocabulary: customVocabulary,
-            snippetExpansionRules: snippetExpansionRules,
-            operatorEnabled: operatorEnabled
+            snippetExpansionRules: snippetExpansionRules
         )
 
         logHandler?(DebugLog(
@@ -492,7 +491,8 @@ public final class TranscriptionService {
             model: model,
             messages: [
                 ChatMessage(role: "system", content: systemPrompt),
-                ChatMessage(role: "user", content: rawText)
+                // Labelled and fenced so a dictated question reads as text to clean up, not a request.
+                ChatMessage(role: "user", content: "Clean up this dictated transcript.\n\n<transcript>\n\(rawText)\n</transcript>")
             ],
             maxTokens: isReasoningModel ? nil : tokenLimit,
             maxCompletionTokens: isReasoningModel ? tokenLimit : nil,
@@ -603,7 +603,7 @@ public final class TranscriptionService {
         customFormattingRules: String? = nil,
         customVocabulary: String? = nil,
         snippetExpansionRules: String? = nil,
-        operatorEnabled: Bool = true
+        modeName: String? = nil
     ) async throws -> String {
         // Extract 2-letter language code for transcription model (en-GB -> en)
         let transcriptionLanguage = String(language.prefix(2)).lowercased()
@@ -621,7 +621,7 @@ public final class TranscriptionService {
                 customFormattingRules: customFormattingRules,
                 customVocabulary: customVocabulary,
                 snippetExpansionRules: snippetExpansionRules,
-                operatorEnabled: operatorEnabled
+                modeName: modeName
             )
         } catch {
             // If refinement fails, return raw transcription

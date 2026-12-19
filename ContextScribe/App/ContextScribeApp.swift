@@ -823,7 +823,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         coordinator.language = state.language
         coordinator.safetyTimeout = state.safetyTimeout
         coordinator.refinementModel = state.refinementModel
-        coordinator.operatorEnabled = state.operatorEnabled
         coordinator.useSinglePass = state.useSinglePass
         coordinator.showLiveTranscriptionPreview = state.showLiveTranscriptionPreview
         coordinator.maxClipboardLength = state.maxClipboardLength
@@ -880,7 +879,6 @@ class AppState: ObservableObject {
     @Published var allowAppName = true
     @Published var allowWindowTitle = true
     @Published var allowClipboard = true
-    @Published var operatorEnabled = AppConfig.StateDefaults.operatorEnabled
     @Published var showFloatingHUD = true
     @Published var showLiveTranscriptionPreview = AppConfig.StateDefaults.showLiveTranscriptionPreview
     @Published var launchAtLogin = false
@@ -1017,8 +1015,8 @@ class AppState: ObservableObject {
         safetyTimeout = defaults.double(forKey: "safetyTimeout", default: AppConfig.StateDefaults.safetyTimeout)
         language = defaults.string(forKey: "language") ?? AppConfig.StateDefaults.language
         refinementModel = defaults.string(forKey: "refinementModel") ?? AppConfig.StateDefaults.refinementModel
-        if AppConfig.API.retiredRefinementModels.contains(refinementModel) {
-            refinementModel = AppConfig.API.retiredRefinementReplacement
+        if let replacement = AppConfig.API.retiredRefinementModels[refinementModel] {
+            refinementModel = replacement
         }
         useSinglePass = defaults.bool(forKey: "useSinglePass", default: AppConfig.StateDefaults.useSinglePass)
         maxClipboardLength = defaults.integer(forKey: "maxClipboardLength", default: AppConfig.StateDefaults.maxClipboardLength)
@@ -1026,7 +1024,6 @@ class AppState: ObservableObject {
         allowAppName = defaults.bool(forKey: "allowAppName", default: AppConfig.StateDefaults.allowAppName)
         allowWindowTitle = defaults.bool(forKey: "allowWindowTitle", default: AppConfig.StateDefaults.allowWindowTitle)
         allowClipboard = defaults.bool(forKey: "allowClipboard", default: AppConfig.StateDefaults.allowClipboard)
-        operatorEnabled = defaults.bool(forKey: "operatorEnabled", default: AppConfig.StateDefaults.operatorEnabled)
         showFloatingHUD = defaults.bool(forKey: "showFloatingHUD", default: AppConfig.StateDefaults.showFloatingHUD)
         showLiveTranscriptionPreview = defaults.bool(forKey: "showLiveTranscriptionPreview", default: AppConfig.StateDefaults.showLiveTranscriptionPreview)
         debuggingEnabled = defaults.bool(forKey: "debuggingEnabled", default: AppConfig.StateDefaults.debuggingEnabled)
@@ -1035,6 +1032,9 @@ class AppState: ObservableObject {
         useLocalTranscription = defaults.bool(forKey: "useLocalTranscription", default: AppConfig.StateDefaults.useLocalTranscription)
         localPostProcessing = defaults.bool(forKey: "localPostProcessing", default: AppConfig.StateDefaults.localPostProcessing)
         fallbackModel = defaults.string(forKey: "fallbackModel") ?? AppConfig.StateDefaults.fallbackModel
+        if let replacement = AppConfig.API.retiredRefinementModels[fallbackModel] {
+            fallbackModel = replacement
+        }
         launchAtLogin = defaults.bool(forKey: "launchAtLogin", default: AppConfig.StateDefaults.launchAtLogin)
         hotkeys = Hotkey.decodeList(defaults.object(forKey: "hotkeys"), default: AppConfig.StateDefaults.hotkeys)
 
@@ -1059,7 +1059,6 @@ class AppState: ObservableObject {
     /// Restores every setting to `AppConfig.StateDefaults` (and the built-in modes), then saves.
     func resetToDefaults() {
         contextEnabled = AppConfig.StateDefaults.contextEnabled
-        operatorEnabled = AppConfig.StateDefaults.operatorEnabled
         safetyTimeout = AppConfig.StateDefaults.safetyTimeout
         language = AppConfig.StateDefaults.language
         refinementModel = AppConfig.StateDefaults.refinementModel
@@ -1096,7 +1095,6 @@ class AppState: ObservableObject {
         defaults.set(allowAppName, forKey: "allowAppName")
         defaults.set(allowWindowTitle, forKey: "allowWindowTitle")
         defaults.set(allowClipboard, forKey: "allowClipboard")
-        defaults.set(operatorEnabled, forKey: "operatorEnabled")
         defaults.set(showFloatingHUD, forKey: "showFloatingHUD")
         defaults.set(showLiveTranscriptionPreview, forKey: "showLiveTranscriptionPreview")
         defaults.set(debuggingEnabled, forKey: "debuggingEnabled")

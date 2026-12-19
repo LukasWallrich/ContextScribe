@@ -15,7 +15,10 @@ Unit tests do not exercise real capture. After changing `AudioEngineService`, `A
 A new setting touches three places: its default in `AppConfig.StateDefaults`; `AppState` (`@Published` property, `loadSettings`, `saveSettings`, `resetToDefaults`); and, if the dictation pipeline reads it, `AppDelegate.syncSettings(from:to:)`, which runs at startup and on every settings change. When a model is retired, add it to `AppConfig.API.retiredTranscriptionModels` / `retiredRefinementModels` so stored choices migrate on load.
 
 ## Model request tuning
-`TranscriptionService.reasoningEffort(for:)` sends `minimal` for Gemini 3+ (without it, gemini-3-flash-preview took 4–10 s per clip instead of ~1.2 s), `none` for gpt-6-*, `low` for gpt-5-*. gpt-5/6 need `max_completion_tokens`. Default refinement model: `gemini-2.5-flash-lite`.
+`TranscriptionService.reasoningEffort(for:)` sends `minimal` for Gemini 3+ (without it, gemini-3-flash-preview took 4–10 s per clip instead of ~1.2 s), `none` for gpt-6-*, `low` for gpt-5-*. gpt-5/6 need `max_completion_tokens`. Gemini 3.7/3.8 Flash reject `minimal`, so they are not offered. Default refinement and one-pass model: `gemini-3-flash-preview` (gemini-2.5-flash-lite is retired).
+
+## Prompt
+`AppConfig.systemPrompt` tells the model the input is dictation, not a message to it, lists the only permitted changes, then the active mode's rules (which replace the defaults) and the reference data. `refine()` sends the transcript inside `<transcript>` tags. Before changing the prompt, compare models on dictated questions, emails that need greeting/sign-off layout, and email replies with no sign-off: in 2026-12-18 tests the old prompt made gemini-3-flash-preview answer dictated questions 10/10 and skip email layout 10/10.
 
 ## Local mode
 - `LocalTranscriptionService` keeps one helper running: `uv run --script Resources/local_transcribe.py --serve`, JSON lines over stdin/stdout, MLX, `transcript_mode="clean"`. `startRecording` calls `prepare()` so the model loads while the user speaks. The helper exits after `AppConfig.Local.idleTimeout` (600 s) or on stdin EOF (app quit) and restarts on demand: cold ~0.8 s, warm ~0.1 s.

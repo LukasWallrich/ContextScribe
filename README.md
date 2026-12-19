@@ -20,7 +20,7 @@ ContextScribe is a menu bar application that transforms your voice into perfectl
 - **Inactivity Handling** - Prompt after ~30s silence; auto-stop after ~40s
 - **AI Transcription** - OpenAI `gpt-transcribe` (custom vocabulary sent as keywords) or Gemini single-pass audio processing (configurable)
 - **Local Transcription** - Optional on-device mode with Cohere Transcribe 2 Nano, a live transcript in the HUD while you speak, and an AI Cleanup toggle in the menu bar
-- **Context-Aware Refinement** - AI models (default `gemini-2.5-flash-lite`; `gpt-6-luna` for OpenAI) with clipboard & window awareness
+- **Context-Aware Refinement** - AI models (default `gemini-3-flash-preview`; `gpt-6-luna` for OpenAI) with clipboard & window awareness
 - **Custom Modes** - Built-in profiles for Email, Code, Chat, and Standard, plus a full mode editor for custom modes with bundle ID associations
 - **Text Snippets** - Create vocabulary snippets that expand when you say "Insert [name]" or "Paste [name]"
 - **Multi-Provider Support** - Works with OpenAI and Gemini APIs, with automatic provider fallback
@@ -145,7 +145,7 @@ Click the ContextScribe icon in the menu bar to access:
 
 #### 3. Account & API
 - **API Key** - OpenAI or Gemini key (stored in Keychain, per provider)
-- **Refinement Model** - Configurable (default `gemini-2.5-flash-lite`; `gpt-6-luna` for OpenAI)
+- **Refinement Model** - Configurable (default `gemini-3-flash-preview`; `gpt-6-luna` for OpenAI)
 - **Usage Statistics**
   - Audio Processed: Total recording time
   - Requests: API call count
@@ -174,9 +174,9 @@ ContextScribe automatically detects your active application and adjusts formatti
 
 | Mode | Apps | Behavior |
 |------|------|----------|
-| **Email** | Mail, Outlook, Superhuman, etc. | Sentence case, clear paragraphs, preserves your formality |
-| **Code** | VS Code, Xcode, IntelliJ, iTerm2, etc. | Prioritizes technical identifiers, avoids auto-capitalizing code |
-| **Chat** | Slack, Discord, Messages | Casual, lowercase, emojis OK |
+| **Email** | Mail, Outlook, Superhuman, etc. | Greeting, body and sign-off on their own lines; never adds parts you didn't say |
+| **Code** | VS Code, Xcode, T3 Code, iTerm2, etc. | Writes identifiers, files and commands exactly, in backticks |
+| **Chat** | Slack, Discord, Messages | Sentence case, the occasional emoji |
 | **Standard** | Everything else | Balanced formatting |
 
 You can also create **custom modes** with your own prompt rules and associate them with specific apps via bundle IDs.
@@ -248,7 +248,7 @@ OPENAI_API_KEY=sk-... swift test
 ### API Configuration
 
 - **Transcription Model:** `gpt-transcribe` by default for two-step mode (configurable in Settings → Account & API → Advanced API Settings)
-- **Refinement Model:** `gemini-2.5-flash-lite` by default, or `gpt-6-luna` for OpenAI (configurable in Settings)
+- **Refinement Model:** `gemini-3-flash-preview` by default, or `gpt-6-luna` for OpenAI (configurable in Settings)
 - **Audio Format:** WAV (16kHz, mono, PCM)
 - **Inactivity Handling:** prompt after 30s silence; auto-stop after 40s
 - **Safety Timeout:** 300s (5 min) by default (configurable from 1 min to No Limit in Settings → Context & Privacy)
